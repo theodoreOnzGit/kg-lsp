@@ -1,0 +1,22 @@
+default_job = "check"
+
+[jobs.check]
+command = ["cargo", "check", "--workspace", "--release", "--color", "always"]
+need_stdout = false
+
+[jobs.nostd]
+command = ["cargo", "check", "-p", "kg-core", "--no-default-features", "--release", "--color", "always"]
+need_stdout = false
+
+[jobs.test]
+command = ["cargo", "test", "--workspace", "--release", "--color", "always"]
+need_stdout = true
+
+[jobs.clippy]
+command = ["cargo", "clippy", "--workspace", "--all-targets", "--release", "--color", "always"]
+need_stdout = false
+
+[keybindings]
+n = "job:nostd"
+t = "job:test"
+c = "job:clippy"
