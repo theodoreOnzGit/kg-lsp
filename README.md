@@ -62,4 +62,46 @@ vim.lsp.config('kg_lsp', {
 })
 vim.lsp.enable('kg_lsp')
 ```
+Of course, neovim can be nasty if the config doesn't setup properly,
+for a nicer config which is safer from errors, like if the binary is not 
+installed, or something else prevents it from loading properly.
 
+```lua
+local ok, err = pcall(function()
+  -- 1. Skip cleanly on older Neovim versions without vim.lsp.config
+  if not (vim.lsp and vim.lsp.config and vim.lsp.enable) then
+    return
+  end
+
+  -- 2. Skip cleanly if kg-lsp isn't built/installed on this machine yet
+  if vim.fn.executable('kg-lsp') ~= 1 then
+    return
+  end
+
+  vim.lsp.config('kg_lsp', {
+    cmd = { 'kg-lsp' },
+    filetypes = { 'markdown', 'typst', 'tex', 'text' },
+    root_markers = { 'packs', '.git' },
+    -- 3. Recover gracefully if the binary crashes or exits unexpectedly
+    on_exit = function(code, _signal, _client_id)
+      if code ~= 0 and code ~= 143 then
+        vim.schedule(function()
+          vim.notify(
+            ('kg-lsp exited with code %d (check :LspLog)'):format(code),
+            vim.log.levels.WARN
+          )
+        end)
+      end
+    end,
+  })
+
+  vim.lsp.enable('kg_lsp')
+end)
+
+if not ok then
+  vim.notify('kg-lsp setup skipped: ' .. tostring(err), vim.log.levels.WARN)
+end
+```
+
+# License 
+AGPL-v3 or Later
