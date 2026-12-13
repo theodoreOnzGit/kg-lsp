@@ -129,6 +129,43 @@ pub fn handle_hover(state: &State, params: &HoverParams) -> Option<Hover> {
         });
     }
 
+    // 3. Fallback: cursor on any standalone verb/connector cue
+    if let Some((start, end, kind, dir)) = state
+        .predicates
+        .find_spans(text)
+        .into_iter()
+        .find(|&(s, e, _, _)| offset >= s && offset <= e)
+    {
+        let mut traits = vec![edge_phase(kind)];
+        if kind.is_asymmetric() {
+            traits.push("asymmetric");
+        }
+        if kind.is_acyclic() {
+            traits.push("acyclic");
+        }
+        let dir_label = match dir {
+            Direction::Forward => "Forward",
+            Direction::Reverse => "Reverse",
+        };
+        let md = format!(
+            "### Verb: `{:?}` ({})\nMatched: `{}` · Direction: {}\n\n*Standalone connector — needs known nodes on both sides to form a connection.*",
+            kind,
+            traits.join(" · "),
+            text[start..end].trim(),
+            dir_label,
+        );
+        return Some(Hover {
+            contents: HoverContents::Markup(MarkupContent {
+                kind: MarkupKind::Markdown,
+                value: md,
+            }),
+            range: Some(Range {
+                start: byte_offset_to_position(text, start),
+                end: byte_offset_to_position(text, end),
+            }),
+        });
+    }
+
     None
 }
 
