@@ -1,4 +1,32 @@
-# prose-kg
+# Story 
+
+So you see, I am looking forward to getting married soon. And my girlfriend 
+and I were just going through a marriage preparation course by TOUCH 
+where we were encouraged to make a love map. What is a love map?
+
+A love map is a map of significant events, eg. when did we first start liking 
+each other, when did we have good memories together, when did we quarrel 
+and forgive each other. How did we overcome a tough situation together 
+and see the faithfulness of God? All of these things are important 
+memories to remember and treasure as a couple. Moreover, when family comes,
+i don't think we want to forget our loved ones also, by this i mean the 
+growing up years of our kids.
+
+While frontier LLMs are powerful, i'm not one for throwing our entire love story 
+to LLMs to make this for us. I want to have a hand in crafting these love 
+maps, to add a personal touch. But maybe without the boilerplate part of 
+having to match this event happened when, and what does it mean to us.
+I want an easier way of doing this. This is why I started this love mapping 
+software. As an engineer and scientist, I wanted a Knowledge-Graph engine 
+to power this entire software to make love mapping an easy affair, 
+free of frontier LLMs as far as possible, and as close to the experience of 
+having Language Server Protocols like Rust Analyzer. I'm a diehard rust fan 
+so i'm doing this in Rust. Vibe coding with my own Gemini subscription.
+
+So that's what it is
+
+
+# prose-kg, powering the love mapping software
 
 A low-memory, deterministic-first **Tension–Release Knowledge-Graph LSP** written in Rust.
 
