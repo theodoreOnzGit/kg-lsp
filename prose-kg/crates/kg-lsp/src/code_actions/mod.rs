@@ -15,7 +15,8 @@ use crate::{State, load_packs, position_to_byte_offset, publish_hints};
 // Server-executed commands
 pub const CONFIRM_EDGE_CMD: &str = "kg.confirmEdge";
 pub const ADD_NODE_CMD: &str = "kg.addNode";
-const ADD_NODE_PROMPT_CMD: &str = "kg.addNodePrompt";
+pub const REMOVE_ALIAS_CMD: &str = "kg.removeAlias";
+pub const REMOVE_NODE_CMD: &str = "kg.removeNode";
 
 fn toml_escape(s: &str) -> String {
     s.replace('\\', "\\\\")
@@ -62,6 +63,8 @@ pub const ADD_ALIAS_CMD: &str = "kg.addAlias";
 // Client-side Neovim picker commands (trigger vim.ui.select, then call server command)
 const ADD_ALIAS_PROMPT_CMD: &str = "kg.addAliasPrompt";
 const ADD_CONNECTION_PROMPT_CMD: &str = "kg.addConnectionPrompt";
+const ADD_NODE_PROMPT_CMD: &str = "kg.addNodePrompt";
+
 
 pub fn make_diagnostic_data(
     from: &str,
@@ -125,7 +128,7 @@ pub fn handle_code_action(state: &State, params: &CodeActionParams) -> Vec<CodeA
 
     // Case 1: Normal mode on an already-known node -> connections only (ADR-09/13)
     if !is_visual {
-        if let Some((node_id, node_title)) = known_node_at_cursor(state, params) {
+        if let Some((node_id, node_title, matched)) = known_node_at_cursor(state, params) {
             if !node_choices.is_empty() {
                 let title = format!("Add connection from \"{node_title}\"...");
                 let payload = serde_json::json!({
@@ -137,6 +140,22 @@ pub fn handle_code_action(state: &State, params: &CodeActionParams) -> Vec<CodeA
                 });
                 actions.push(make_action(title, ADD_CONNECTION_PROMPT_CMD, payload, None));
             }
+
+            if !matched.eq_ignore_ascii_case(&node_title) {
+                actions.push(make_action(
+                    format!("Remove alias \"{matched}\" from \"{node_title}\""),
+                    REMOVE_ALIAS_CMD,
+                    serde_json::json!({ "node_id": node_id, "alias": matched, "doc_uri": doc_uri }),
+                    None,
+                ));
+            }
+
+            actions.push(make_action(
+                format!("Deregister node \"{node_title}\" (and its edges)"),
+                REMOVE_NODE_CMD,
+                serde_json::json!({ "node_id": node_id, "doc_uri": doc_uri }),
+                None,
+            ));
             return actions;
         }
     }
@@ -235,6 +254,21 @@ pub fn handle_execute_command(
             };
             add_alias_in_packs(&state.root, node_id, alias)?;
         }
+        REMOVE_ALIAS_CMD => {
+            let (Some(node_id), Some(alias)) = (
+                arg.get("node_id").and_then(|v| v.as_str()),
+                arg.get("alias").and_then(|v| v.as_str()),
+            ) else {
+                return Ok(());
+            };
+            remove_alias_in_packs(&state.root, node_id, alias)?;
+        }
+        REMOVE_NODE_CMD => {
+            let Some(node_id) = arg.get("node_id").and_then(|v| v.as_str()) else {
+                return Ok(());
+            };
+            remove_node_in_packs(&state.root, node_id)?;
+        }
         _ => return Ok(()),
     }
 
@@ -262,7 +296,9 @@ pub fn handle_execute_command(
     Ok(())
 }
 
-fn known_node_at_cursor(state: &State, params: &CodeActionParams) -> Option<(String, String)> {
+// for known nodes 
+// like u can delete it also
+fn known_node_at_cursor(state: &State, params: &CodeActionParams) -> Option<(String, String, String)> {
     let text = state.buffers.get(params.text_document.uri.as_str())?;
     let offset = position_to_byte_offset(text, params.range.start)?;
     let span = state
@@ -272,7 +308,8 @@ fn known_node_at_cursor(state: &State, params: &CodeActionParams) -> Option<(Str
         .find(|s| offset >= s.start_byte && offset <= s.end_byte)?;
     let id = span.candidate_ids.first()?.clone();
     let title = node_title(state, &id);
-    Some((id, title))
+    let matched = text[span.start_byte..span.end_byte].to_string();
+    Some((id, title, matched))
 }
 
 fn first_known_node_in_selection(
@@ -477,3 +514,90 @@ fn pascal_to_snake(s: &str) -> String {
     out
 }
 
+fn remove_alias_in_packs(
+    root: &Path,
+    node_id: &str,
+    alias: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let Ok(entries) = fs::read_dir(root.join("packs")) else { return Ok(()) };
+    let id_needle = format!("id = {:?}", node_id);
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("toml") { continue; }
+        let Ok(raw) = fs::read_to_string(&path) else { continue };
+
+        let mut lines: Vec<String> = raw.lines().map(String::from).collect();
+        let (mut in_node, mut matched_id) = (false, false);
+
+        for line in &mut lines {
+            let t = line.trim();
+            if t == "[[nodes]]" {
+                if matched_id { break; }
+                in_node = true;
+            } else if t.starts_with('[') {
+                if matched_id { break; }
+                in_node = false;
+            } else if in_node && t == id_needle {
+                matched_id = true;
+            } else if matched_id && t.starts_with("aliases") {
+                if let (Some(l), Some(r)) = (line.find('['), line.rfind(']')) {
+                    let kept: Vec<String> = line[l + 1..r]
+                        .split(',')
+                        .map(|s| s.trim().trim_matches('"'))
+                        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case(alias))
+                        .map(|s| format!("{:?}", s))
+                        .collect();
+                    *line = format!("aliases = [{}]", kept.join(", "));
+                    fs::write(&path, lines.join("\n") + "\n")?;
+                    return Ok(());
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn remove_node_in_packs(root: &Path, node_id: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let Ok(entries) = fs::read_dir(root.join("packs")) else { return Ok(()) };
+    let id_needle = format!("id = {:?}", node_id);
+    let from_needle = format!("from = {:?}", node_id);
+    let to_needle = format!("to = {:?}", node_id);
+
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("toml") { continue; }
+        let Ok(raw) = fs::read_to_string(&path) else { continue };
+
+        // Split into header + [[nodes]] / [[edges]] blocks
+        let mut blocks: Vec<Vec<&str>> = vec![Vec::new()];
+        for line in raw.lines() {
+            if line.trim().starts_with("[[") {
+                blocks.push(vec![line]);
+            } else {
+                blocks.last_mut().unwrap().push(line);
+            }
+        }
+
+        let before = blocks.len();
+        blocks.retain(|blk| {
+            let head = blk.first().map(|l| l.trim()).unwrap_or("");
+            if head == "[[nodes]]" {
+                !blk.iter().any(|l| l.trim() == id_needle)
+            } else if head == "[[edges]]" {
+                !blk.iter().any(|l| {
+                    let t = l.trim();
+                    t == from_needle || t == to_needle
+                })
+            } else {
+                true
+            }
+        });
+
+        if blocks.len() != before {
+            let out: Vec<&str> = blocks.into_iter().flatten().collect();
+            fs::write(&path, out.join("\n").trim_end().to_string() + "\n")?;
+        }
+    }
+    Ok(())
+}
