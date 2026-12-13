@@ -37,6 +37,7 @@ local function set_kg_highlights()
   vim.api.nvim_set_hl(0, '@lsp.type.kgNoun',     { fg = '#98C379' }) -- Soft Green
   vim.api.nvim_set_hl(0, '@lsp.type.kgProperty', { fg = '#E5A95C' }) -- Warm Orange
   vim.api.nvim_set_hl(0, '@lsp.type.kgVerb',     { fg = '#7AA2F7' }) -- Soft Blue
+  vim.api.nvim_set_hl(0, '@lsp.type.kgCommon',   { fg = '#5C6370' }) -- Muted Grey
 end
 
 set_kg_highlights()

@@ -136,15 +136,16 @@ impl PredicateTable {
     pub fn default_english() -> Self {
         let s = |list: &[&str]| list.iter().map(|x| (*x).to_string()).collect();
         Self::build(&[
+            // Stage
             PredicateRule {
                 kind: EdgeKind::KindOf,
                 cues: s(&["is a kind of", "is a type of", "is an", "is a"]),
                 reverse_cues: s(&["such as", "for example"]),
             },
             PredicateRule {
-                kind: EdgeKind::Uses,
-                cues: s(&["uses", "used", "using", "utilises", "utilizes", "employs"]),
-                reverse_cues: s(&["used by", "utilised by", "utilized by", "employed by"]),
+                kind: EdgeKind::PartOf,
+                cues: s(&["is part of", "part of", "belongs to"]),
+                reverse_cues: s(&["has part", "comprises"]),
             },
             PredicateRule {
                 kind: EdgeKind::Contains,
@@ -152,9 +153,51 @@ impl PredicateTable {
                 reverse_cues: s(&["contained in", "found in"]),
             },
             PredicateRule {
+                kind: EdgeKind::Uses,
+                cues: s(&["uses", "used", "using", "utilises", "utilizes", "employs"]),
+                reverse_cues: s(&["used by", "utilised by", "utilized by", "employed by"]),
+            },
+            PredicateRule {
+                kind: EdgeKind::HasProperty,
+                cues: s(&["has property", "is characterized by", "is characterised by"]),
+                reverse_cues: s(&["property of"]),
+            },
+            // Tension
+            PredicateRule {
+                kind: EdgeKind::CausedBy,
+                cues: s(&["because of", "because", "caused by", "due to", "comes from", "from"]),
+                reverse_cues: s(&["causes", "leads to", "results in", "triggers"]),
+            },
+            PredicateRule {
+                kind: EdgeKind::HasRisk,
+                cues: s(&["has risk of", "risks", "threatens", "endangers"]),
+                reverse_cues: s(&["risk of", "threat to"]),
+            },
+            PredicateRule {
+                kind: EdgeKind::Contradicts,
+                cues: s(&["contradicts", "conflicts with", "opposes", "however", "despite"]),
+                reverse_cues: s(&[]),
+            },
+            // Release
+            PredicateRule {
+                kind: EdgeKind::SupportedBy,
+                cues: s(&["supported by", "backed by", "evidenced by"]),
+                reverse_cues: s(&["supports", "backs", "proves"]),
+            },
+            PredicateRule {
+                kind: EdgeKind::CounteredBy,
+                cues: s(&["countered by", "offset by"]),
+                reverse_cues: s(&["counters", "offsets"]),
+            },
+            PredicateRule {
                 kind: EdgeKind::PreventedBy,
-                cues: s(&["prevented by", "mitigated by", "solved by"]),
-                reverse_cues: s(&["prevents", "mitigates", "solves"]),
+                cues: s(&["prevented by", "mitigated by"]),
+                reverse_cues: s(&["prevents", "mitigates"]),
+            },
+            PredicateRule {
+                kind: EdgeKind::SolvedBy,
+                cues: s(&["solved by", "resolved by", "fixed by"]),
+                reverse_cues: s(&["solves", "resolves", "fixes"]),
             },
         ])
     }

@@ -9,6 +9,7 @@ use crate::{State, byte_offset_to_position};
 const TOKEN_NOUN: u32 = 0;
 const TOKEN_PROPERTY: u32 = 1;
 const TOKEN_VERB: u32 = 2;
+const TOKEN_COMMON: u32 = 3;
 
 pub fn legend() -> SemanticTokensLegend {
     SemanticTokensLegend {
@@ -16,6 +17,7 @@ pub fn legend() -> SemanticTokensLegend {
             SemanticTokenType::new("kgNoun"),
             SemanticTokenType::new("kgProperty"),
             SemanticTokenType::new("kgVerb"),
+            SemanticTokenType::new("kgCommon")
         ],
         token_modifiers: vec![],
     }
@@ -43,6 +45,29 @@ pub fn handle_semantic_tokens_full(
     for (start, end, _, _) in state.predicates.find_spans(text) {
         raw.push((start, end, TOKEN_VERB));
     }
+    // for syntax highlighting common words
+    let mut word_start: Option<usize> = None;
+    for (i, ch) in text.char_indices() {
+        let is_word = ch.is_alphabetic() || ch == '\'';
+        match (word_start, is_word) {
+            (None, true) => word_start = Some(i),
+            (Some(s), false) => {
+                if kg_core::common_words::is_common_word(&text[s..i]) {
+                    raw.push((s, i, TOKEN_COMMON));
+                }
+                word_start = None;
+            }
+            _ => {}
+        }
+    }
+    if let Some(s) = word_start {
+        if kg_core::common_words::is_common_word(&text[s..]) {
+            raw.push((s, text.len(), TOKEN_COMMON));
+        }
+    }
+
+    // Longer spans and higher-priority tokens (Noun/Property/Verb) win over Common
+    raw.sort_by_key(|&(start, end, kind)| (start, std::cmp::Reverse(end), kind));
 
     // LSP requires sorted, non-overlapping, single-line tokens
     raw.sort_by_key(|&(start, end, _)| (start, std::cmp::Reverse(end)));

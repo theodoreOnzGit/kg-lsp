@@ -105,3 +105,16 @@
     - Known words / properties: Warm Orange (`#E5A95C` / `#B35900`)
     - Nouns / people / subjects: Soft Green (`#98C379` / `#2E6F40`)
     - Verbs / connectors: Soft Blue (`#7AA2F7` / `#2563EB`)
+
+## ADR-14: Self-Curating Three-Bucket Lexicon & Live Bucket Shifting
+- **Timestamp:** 2026-12-13 16:49 SGT (UTC+08:00)
+- **Decision:** Manage all prose classification across three editable, Git-tracked TOML files under `packs/`, bootstrapped organically from real writing via `<leader>ca` rather than relying on heavy external dictionaries (e.g., WordNet or NonCommercial lexicons):
+  1. **`packs/personal.toml`** — Domain/personal nodes, aliases, and edges (`@lsp.type.kgNoun` Soft Green / `@lsp.type.kgProperty` Warm Orange).
+  2. **`packs/predicates_en.toml`** — Connector verbs and relational cues mapped to `EdgeKind` + direction (`@lsp.type.kgVerb` Soft Blue).
+  3. **`packs/common_words.toml`** — Pronouns and stop words (`@lsp.type.kgCommon` Muted Grey), seeded once from `kg-core` defaults so any built-in word (e.g., `"because"`, `"from"`) can be edited or removed directly without a separate denylist.
+- **`<leader>ca` Menu & Bucket Shifting:**
+  - **Unmapped word/phrase:** `1. Map to existing word (alias)`, `2. Map to new word (node)`, `3. Map to connector verb (predicate cue)`, `4. Add to common words`.
+  - **Common word (Grey):** `Shift to connector verb`, `Remove from common words`, or promote to a node/alias.
+  - **Connector verb (Blue):** `Shift to common word` or `Remove connector cue`.
+  - **Known node/alias (Green/Orange):** `Add connection`, `Remove alias`, `Deregister node (and its edges)`.
+- **Rationale:** Keeps the runtime footprint deterministic and lightweight (~10–30 MB RAM), preserves AGPLv3 commercial compatibility with clean original data provenance, and lets the user reclassify words in place with immediate hot-reload and semantic-token refresh.
