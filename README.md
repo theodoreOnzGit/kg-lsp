@@ -25,6 +25,28 @@ so i'm doing this in Rust. Vibe coding with my own Gemini subscription.
 
 So that's what it is
 
+# Mechanism 
+
+So a love map, it is basically a mindmap of memories. We can classify those 
+memories by themes and such. Like what we like to eat, favourite memories 
+and dates, movies, life goals and so on. Programatically, these are best 
+represented by graphs. However, we are very used to writing text rather 
+than organising the text into graphs. Therein lies the gap. What I hope 
+to do is to create graphs from plain text, without using frontier LLMs.
+
+The program will propose the connections based on your text input, and then 
+you craft your love graph. The first step is doing this via text in terminal,
+via Neovim. Once this is perfected, one can add in weblinks (also text) and 
+multimedia. This can be YouTube links, which is easier or uploading pdfs, 
+jpg files and so on. Hopefully, we move on from terminal to a full Graphical 
+User Interface where you can type in a memory, attach a photo, and the program 
+takes care of the rest, giving you a memory within your love map, which you 
+can easily access as a couple or as a family.
+
+Programatically, it works like Language Server Protocol, it brings in 
+the data necessary to "autocomplete" your love map as you type text. 
+I hope that it makes love mapping a more fun activity that we can do as a 
+couple.
 
 # prose-kg, powering the love mapping software
 
