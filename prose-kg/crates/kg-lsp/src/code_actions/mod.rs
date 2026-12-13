@@ -1,16 +1,25 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
+use std::path::Path;
 
 use kg_core::matcher::SymbolTable;
-use lsp_server::Connection;
+use lsp_server::{Connection, Message, Request, RequestId};
+use lsp_types::request::{Request as _, SemanticTokensRefresh};
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams, Command,
     ExecuteCommandParams, Uri,
 };
 
-use crate::{State, load_packs, publish_hints};
+use crate::{State, load_packs, position_to_byte_offset, publish_hints};
 
+// Server-executed commands
 pub const CONFIRM_EDGE_CMD: &str = "kg.confirmEdge";
+pub const ADD_NODE_CMD: &str = "kg.addNode";
+pub const ADD_ALIAS_CMD: &str = "kg.addAlias";
+
+// Client-side Neovim picker commands (trigger vim.ui.select, then call server command)
+const ADD_ALIAS_PROMPT_CMD: &str = "kg.addAliasPrompt";
+const ADD_CONNECTION_PROMPT_CMD: &str = "kg.addConnectionPrompt";
 
 pub fn make_diagnostic_data(
     from: &str,
@@ -26,9 +35,26 @@ pub fn make_diagnostic_data(
     })
 }
 
-pub fn handle_code_action(params: &CodeActionParams) -> Vec<CodeActionOrCommand> {
+pub fn handle_code_action(state: &State, params: &CodeActionParams) -> Vec<CodeActionOrCommand> {
     let mut actions = Vec::new();
+    let doc_uri = params.text_document.uri.as_str();
 
+    // Include title, aliases, and summary so the fuzzy finder searches all three (ADR-12)
+    let node_choices: Vec<serde_json::Value> = state
+        .pack
+        .nodes
+        .iter()
+        .map(|n| {
+            serde_json::json!({
+                "id": n.id,
+                "title": n.title,
+                "aliases": n.aliases,
+                "summary": n.summary,
+            })
+        })
+        .collect();
+
+    // Always surface any unconfirmed-edge diagnostic under the cursor
     for diag in &params.context.diagnostics {
         if diag.source.as_deref() != Some("kg-lsp") {
             continue;
@@ -44,19 +70,74 @@ pub fn handle_code_action(params: &CodeActionParams) -> Vec<CodeActionOrCommand>
             continue;
         };
 
-        let title = format!("Confirm edge: {from} --{kind}--> {to} (save to personal.toml)");
-        actions.push(CodeActionOrCommand::CodeAction(CodeAction {
-            title: title.clone(),
-            kind: Some(CodeActionKind::QUICKFIX),
-            diagnostics: Some(vec![diag.clone()]),
-            is_preferred: Some(true),
-            command: Some(Command {
-                title,
-                command: CONFIRM_EDGE_CMD.to_string(),
-                arguments: Some(vec![data.clone()]),
-            }),
-            ..Default::default()
-        }));
+        let title = format!("Confirm connection: {from} --{kind}--> {to}");
+        actions.push(make_action(
+            title,
+            CONFIRM_EDGE_CMD,
+            data.clone(),
+            Some(vec![diag.clone()]),
+        ));
+    }
+
+    let is_visual = params.range.start != params.range.end;
+
+    // Case 1: Normal mode on an already-known node -> connections only (ADR-09/13)
+    if !is_visual {
+        if let Some((node_id, node_title)) = known_node_at_cursor(state, params) {
+            if !node_choices.is_empty() {
+                let title = format!("Add connection from \"{node_title}\"...");
+                let payload = serde_json::json!({
+                    "from_id": node_id,
+                    "from_title": node_title,
+                    "nodes": node_choices,
+                    "doc_uri": doc_uri,
+                });
+                actions.push(make_action(title, ADD_CONNECTION_PROMPT_CMD, payload, None));
+            }
+            return actions;
+        }
+    }
+
+    // Case 2: Unknown word (Normal) or highlighted phrase (Visual, including mixed known+unknown)
+    if let Some(phrase) = target_phrase(state, params) {
+        if !node_choices.is_empty() {
+            let alias_payload = serde_json::json!({
+                "alias": phrase,
+                "nodes": node_choices,
+                "doc_uri": doc_uri,
+            });
+            actions.push(make_action(
+                format!("1. Map \"{phrase}\" to existing word (add alias)..."),
+                ADD_ALIAS_PROMPT_CMD,
+                alias_payload,
+                None,
+            ));
+        }
+
+        let node_payload = serde_json::json!({
+            "word": phrase,
+            "doc_uri": doc_uri,
+        });
+        actions.push(make_action(
+            format!("2. Map \"{phrase}\" to new word (add node)"),
+            ADD_NODE_CMD,
+            node_payload,
+            None,
+        ));
+    }
+
+    // Case 3: Mixed visual selection containing known words -> also offer adding a connection (ADR-13)
+    if is_visual && !node_choices.is_empty() {
+        if let Some((node_id, node_title)) = first_known_node_in_selection(state, params) {
+            let title = format!("Add connection from \"{node_title}\"...");
+            let payload = serde_json::json!({
+                "from_id": node_id,
+                "from_title": node_title,
+                "nodes": node_choices,
+                "doc_uri": doc_uri,
+            });
+            actions.push(make_action(title, ADD_CONNECTION_PROMPT_CMD, payload, None));
+        }
     }
 
     actions
@@ -67,21 +148,238 @@ pub fn handle_execute_command(
     state: &mut State,
     params: &ExecuteCommandParams,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    if params.command != CONFIRM_EDGE_CMD {
-        return Ok(());
-    }
     let Some(arg) = params.arguments.first() else {
         return Ok(());
     };
-    let (Some(from), Some(to), Some(kind)) = (
-        arg.get("from").and_then(|v| v.as_str()),
-        arg.get("to").and_then(|v| v.as_str()),
-        arg.get("kind").and_then(|v| v.as_str()),
-    ) else {
+
+    match params.command.as_str() {
+        CONFIRM_EDGE_CMD => {
+            let (Some(from), Some(to), Some(kind)) = (
+                arg.get("from").and_then(|v| v.as_str()),
+                arg.get("to").and_then(|v| v.as_str()),
+                arg.get("kind").and_then(|v| v.as_str()),
+            ) else {
+                return Ok(());
+            };
+            let mut file = open_personal_toml(&state.root)?;
+            writeln!(
+                file,
+                "\n[[edges]]\nfrom = {:?}\nto = {:?}\nkind = {:?}",
+                from, to, kind
+            )?;
+            file.flush()?;
+        }
+        ADD_NODE_CMD => {
+            let Some(word) = arg.get("word").and_then(|v| v.as_str()) else {
+                return Ok(());
+            };
+            let id = format!("personal:{}", slugify(word));
+            let mut file = open_personal_toml(&state.root)?;
+            writeln!(
+                file,
+                "\n[[nodes]]\nid = {:?}\ntitle = {:?}\naliases = [{:?}]\nsummary = \"\"",
+                id, word, word
+            )?;
+            file.flush()?;
+        }
+        ADD_ALIAS_CMD => {
+            let (Some(node_id), Some(alias)) = (
+                arg.get("node_id").and_then(|v| v.as_str()),
+                arg.get("alias").and_then(|v| v.as_str()),
+            ) else {
+                return Ok(());
+            };
+            add_alias_in_packs(&state.root, node_id, alias)?;
+        }
+        _ => return Ok(()),
+    }
+
+    // Hot-reload packs, symbol table, and definition index
+    state.pack = load_packs(&state.root);
+    state.symbols = SymbolTable::build(&state.pack);
+    state.pack_index = crate::definitions::index_pack_locations(&state.root);
+
+    // Refresh hints for active buffer
+    if let Some(doc_uri) = arg.get("doc_uri").and_then(|v| v.as_str()) {
+        if let (Ok(uri), Some(text)) = (doc_uri.parse::<Uri>(), state.buffers.get(doc_uri).cloned())
+        {
+            publish_hints(connection, state, uri, &text)?;
+        }
+    }
+
+    // Ask Neovim to refresh syntax highlights immediately
+    let refresh_req = Request::new(
+        RequestId::from("kg-semantic-refresh".to_string()),
+        SemanticTokensRefresh::METHOD.to_string(),
+        serde_json::Value::Null,
+    );
+    connection.sender.send(Message::Request(refresh_req))?;
+
+    Ok(())
+}
+
+fn known_node_at_cursor(state: &State, params: &CodeActionParams) -> Option<(String, String)> {
+    let text = state.buffers.get(params.text_document.uri.as_str())?;
+    let offset = position_to_byte_offset(text, params.range.start)?;
+    let span = state
+        .symbols
+        .find_spans(text)
+        .into_iter()
+        .find(|s| offset >= s.start_byte && offset <= s.end_byte)?;
+    let id = span.candidate_ids.first()?.clone();
+    let title = node_title(state, &id);
+    Some((id, title))
+}
+
+fn first_known_node_in_selection(
+    state: &State,
+    params: &CodeActionParams,
+) -> Option<(String, String)> {
+    let text = state.buffers.get(params.text_document.uri.as_str())?;
+    let start = position_to_byte_offset(text, params.range.start)?;
+    let end = position_to_byte_offset(text, params.range.end)?;
+    let span = state
+        .symbols
+        .find_spans(text)
+        .into_iter()
+        .find(|s| s.start_byte >= start && s.end_byte <= end)?;
+    let id = span.candidate_ids.first()?.clone();
+    let title = node_title(state, &id);
+    Some((id, title))
+}
+
+fn node_title(state: &State, id: &str) -> String {
+    state
+        .pack
+        .nodes
+        .iter()
+        .find(|n| n.id == id)
+        .map(|n| n.title.clone())
+        .unwrap_or_else(|| id.to_string())
+}
+
+fn add_alias_in_packs(
+    root: &Path,
+    node_id: &str,
+    alias: &str,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let packs_dir = root.join("packs");
+    let Ok(entries) = fs::read_dir(&packs_dir) else {
         return Ok(());
     };
+    let id_needle = format!("id = {:?}", node_id);
+    let alias_quoted = format!("{:?}", alias);
 
-    let packs_dir = state.root.join("packs");
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("toml") {
+            continue;
+        }
+        let Ok(raw) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let mut lines: Vec<String> = raw.lines().map(String::from).collect();
+        let mut in_node = false;
+        let mut matched_id_idx: Option<usize> = None;
+
+        for (i, line) in lines.iter().enumerate() {
+            let trimmed = line.trim();
+            if trimmed == "[[nodes]]" {
+                if matched_id_idx.is_some() {
+                    break;
+                }
+                in_node = true;
+                continue;
+            }
+            if trimmed.starts_with('[') {
+                if matched_id_idx.is_some() {
+                    break;
+                }
+                in_node = false;
+                continue;
+            }
+            if in_node && trimmed == id_needle {
+                matched_id_idx = Some(i);
+                continue;
+            }
+            if matched_id_idx.is_some() && trimmed.starts_with("aliases") {
+                if !line.contains(&alias_quoted) {
+                    if let Some(bracket) = line.rfind(']') {
+                        let prefix = line[..bracket].trim_end();
+                        let sep = if prefix.ends_with('[') { "" } else { ", " };
+                        lines[i] = format!("{prefix}{sep}{alias_quoted}]");
+                    }
+                }
+                fs::write(&path, lines.join("\n") + "\n")?;
+                return Ok(());
+            }
+        }
+
+        if let Some(id_idx) = matched_id_idx {
+            lines.insert(id_idx + 1, format!("aliases = [{alias_quoted}]"));
+            fs::write(&path, lines.join("\n") + "\n")?;
+            return Ok(());
+        }
+    }
+
+    Ok(())
+}
+
+fn make_action(
+    title: String,
+    command: &str,
+    arg: serde_json::Value,
+    diagnostics: Option<Vec<lsp_types::Diagnostic>>,
+) -> CodeActionOrCommand {
+    CodeActionOrCommand::CodeAction(CodeAction {
+        title: title.clone(),
+        kind: Some(CodeActionKind::QUICKFIX),
+        diagnostics,
+        command: Some(Command {
+            title,
+            command: command.to_string(),
+            arguments: Some(vec![arg]),
+        }),
+        ..Default::default()
+    })
+}
+
+fn target_phrase(state: &State, params: &CodeActionParams) -> Option<String> {
+    let text = state.buffers.get(params.text_document.uri.as_str())?;
+    let start = position_to_byte_offset(text, params.range.start)?;
+    if params.range.start != params.range.end {
+        let end = position_to_byte_offset(text, params.range.end)?;
+        if end > start && end <= text.len() {
+            let slice = text[start..end].trim();
+            if !slice.is_empty() && !slice.contains('\n') {
+                return Some(slice.to_string());
+            }
+        }
+    }
+    word_at_offset(text, start)
+}
+
+fn word_at_offset(text: &str, offset: usize) -> Option<String> {
+    let offset = offset.min(text.len());
+    let is_word = |ch: char| ch.is_alphanumeric() || ch == '_' || ch == '-';
+    let start = text[..offset]
+        .char_indices()
+        .rev()
+        .take_while(|&(_, ch)| is_word(ch))
+        .last()
+        .map(|(i, _)| i)
+        .unwrap_or(offset);
+    let end = text[offset..]
+        .char_indices()
+        .take_while(|&(_, ch)| is_word(ch))
+        .last()
+        .map(|(i, ch)| offset + i + ch.len_utf8())
+        .unwrap_or(offset);
+    (end > start).then(|| text[start..end].to_string())
+}
+
+fn open_personal_toml(root: &Path) -> Result<fs::File, Box<dyn std::error::Error>> {
+    let packs_dir = root.join("packs");
     fs::create_dir_all(&packs_dir)?;
     let personal_path = packs_dir.join("personal.toml");
 
@@ -98,25 +396,24 @@ pub fn handle_execute_command(
     if needs_header {
         writeln!(file, "id = \"personal\"")?;
     }
-    writeln!(
-        file,
-        "\n[[edges]]\nfrom = {:?}\nto = {:?}\nkind = {:?}",
-        from, to, kind
-    )?;
-    file.flush()?;
+    Ok(file)
+}
 
-    state.pack = load_packs(&state.root);
-    state.symbols = SymbolTable::build(&state.pack);
-    state.pack_index = crate::definitions::index_pack_locations(&state.root);
-
-    if let Some(doc_uri) = arg.get("doc_uri").and_then(|v| v.as_str()) {
-        if let (Ok(uri), Some(text)) = (doc_uri.parse::<Uri>(), state.buffers.get(doc_uri).cloned())
-        {
-            publish_hints(connection, state, uri, &text)?;
+fn slugify(s: &str) -> String {
+    let mut out = String::new();
+    let mut prev_underscore = false;
+    for ch in s.trim().chars() {
+        if ch.is_alphanumeric() {
+            for lc in ch.to_lowercase() {
+                out.push(lc);
+            }
+            prev_underscore = false;
+        } else if !prev_underscore && !out.is_empty() {
+            out.push('_');
+            prev_underscore = true;
         }
     }
-
-    Ok(())
+    out.trim_end_matches('_').to_string()
 }
 
 fn pascal_to_snake(s: &str) -> String {
@@ -134,4 +431,45 @@ fn pascal_to_snake(s: &str) -> String {
         }
     }
     out
+}
+
+fn toml_escape(s: &str) -> String {
+    s.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+}
+
+fn edge_kind_options() -> Vec<serde_json::Value> {
+    const KINDS: &[(&str, &str)] = &[
+        // Stage
+        ("kind_of",          "[Stage] is a kind of"),
+        ("part_of",          "[Stage] is part of"),
+        ("contains",         "[Stage] contains"),
+        ("uses",             "[Stage] uses"),
+        ("plays_role",       "[Stage] plays role of"),
+        ("has_property",     "[Stage] has property"),
+        ("alias_of",         "[Stage] is an alias of"),
+        ("relates_to",       "[Stage] relates to"),
+        // Tension
+        ("caused_by",        "[Tension] is caused by"),
+        ("has_risk",         "[Tension] has risk of"),
+        ("contradicts",      "[Tension] contradicts"),
+        ("disjoint_with",    "[Tension] is disjoint with"),
+        ("forbids_property", "[Tension] forbids property"),
+        // Release
+        ("supported_by",     "[Release] is supported by"),
+        ("countered_by",     "[Release] is countered by"),
+        ("prevented_by",     "[Release] is prevented by"),
+        ("solved_by",        "[Release] is solved by"),
+    ];
+
+    KINDS
+        .iter()
+        .map(|(value, desc)| {
+            serde_json::json!({
+                "value": value,
+                "label": format!("{value:<18} {desc}"),
+            })
+        })
+        .collect()
 }

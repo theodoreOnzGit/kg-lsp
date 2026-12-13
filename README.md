@@ -132,6 +132,66 @@ end
 
 set_kg_highlights()
 vim.api.nvim_create_autocmd('ColorScheme', { callback = set_kg_highlights })
+local function format_kg_node(item)
+  local aliases = (item.aliases and #item.aliases > 0)
+    and (' [' .. table.concat(item.aliases, ', ') .. ']')
+    or ''
+  local summary = (item.summary and item.summary ~= '')
+    and (' — ' .. item.summary)
+    or ''
+  return ('%s%s%s'):format(item.title, aliases, summary)
+end
+
+-- 1. Fuzzy-pick existing node to attach an alias (ADR-12)
+vim.lsp.commands['kg.addAliasPrompt'] = function(command, ctx)
+  local arg = command.arguments and command.arguments[1]
+  if not arg or not arg.nodes then return end
+
+  vim.ui.select(arg.nodes, {
+    prompt = ('Map "%s" as alias to:'):format(arg.alias),
+    format_item = format_kg_node,
+  }, function(choice)
+    if not choice then return end
+    local client = vim.lsp.get_client_by_id(ctx.client_id)
+    if client then
+      client:exec_cmd({
+        title = 'Add alias',
+        command = 'kg.addAlias',
+        arguments = { { node_id = choice.id, alias = arg.alias, doc_uri = arg.doc_uri } },
+      }, { bufnr = ctx.bufnr })
+    end
+  end)
+end
+
+-- 2. Fuzzy-pick target known node + EdgeKind to add a connection (ADR-13)
+vim.lsp.commands['kg.addConnectionPrompt'] = function(command, ctx)
+  local arg = command.arguments and command.arguments[1]
+  if not arg or not arg.nodes then return end
+
+  local kinds = {
+    'relates_to', 'has_property', 'uses', 'contains', 'part_of', 'kind_of',
+    'caused_by', 'has_risk', 'contradicts', 'disjoint_with', 'forbids_property',
+    'supported_by', 'countered_by', 'prevented_by', 'solved_by',
+  }
+
+  vim.ui.select(arg.nodes, {
+    prompt = ('Connect "%s" to:'):format(arg.from_title),
+    format_item = format_kg_node,
+  }, function(target)
+    if not target then return end
+    vim.ui.select(kinds, { prompt = 'Relationship kind:' }, function(kind)
+      if not kind then return end
+      local client = vim.lsp.get_client_by_id(ctx.client_id)
+      if client then
+        client:exec_cmd({
+          title = 'Confirm edge',
+          command = 'kg.confirmEdge',
+          arguments = { { from = arg.from_id, to = target.id, kind = kind, doc_uri = arg.doc_uri } },
+        }, { bufnr = ctx.bufnr })
+      end
+    end)
+  end)
+end
 ```
 Of course, neovim can be nasty if the config doesn't setup properly,
 for a nicer config which is safer from errors, like if the binary is not 
@@ -181,6 +241,67 @@ end
 
 set_kg_highlights()
 vim.api.nvim_create_autocmd('ColorScheme', { callback = set_kg_highlights })
+
+local function format_kg_node(item)
+  local aliases = (item.aliases and #item.aliases > 0)
+    and (' [' .. table.concat(item.aliases, ', ') .. ']')
+    or ''
+  local summary = (item.summary and item.summary ~= '')
+    and (' — ' .. item.summary)
+    or ''
+  return ('%s%s%s'):format(item.title, aliases, summary)
+end
+
+-- 1. Fuzzy-pick existing node to attach an alias (ADR-12)
+vim.lsp.commands['kg.addAliasPrompt'] = function(command, ctx)
+  local arg = command.arguments and command.arguments[1]
+  if not arg or not arg.nodes then return end
+
+  vim.ui.select(arg.nodes, {
+    prompt = ('Map "%s" as alias to:'):format(arg.alias),
+    format_item = format_kg_node,
+  }, function(choice)
+    if not choice then return end
+    local client = vim.lsp.get_client_by_id(ctx.client_id)
+    if client then
+      client:exec_cmd({
+        title = 'Add alias',
+        command = 'kg.addAlias',
+        arguments = { { node_id = choice.id, alias = arg.alias, doc_uri = arg.doc_uri } },
+      }, { bufnr = ctx.bufnr })
+    end
+  end)
+end
+
+-- 2. Fuzzy-pick target known node + EdgeKind to add a connection (ADR-13)
+vim.lsp.commands['kg.addConnectionPrompt'] = function(command, ctx)
+  local arg = command.arguments and command.arguments[1]
+  if not arg or not arg.nodes then return end
+
+  local kinds = {
+    'relates_to', 'has_property', 'uses', 'contains', 'part_of', 'kind_of',
+    'caused_by', 'has_risk', 'contradicts', 'disjoint_with', 'forbids_property',
+    'supported_by', 'countered_by', 'prevented_by', 'solved_by',
+  }
+
+  vim.ui.select(arg.nodes, {
+    prompt = ('Connect "%s" to:'):format(arg.from_title),
+    format_item = format_kg_node,
+  }, function(target)
+    if not target then return end
+    vim.ui.select(kinds, { prompt = 'Relationship kind:' }, function(kind)
+      if not kind then return end
+      local client = vim.lsp.get_client_by_id(ctx.client_id)
+      if client then
+        client:exec_cmd({
+          title = 'Confirm edge',
+          command = 'kg.confirmEdge',
+          arguments = { { from = arg.from_id, to = target.id, kind = kind, doc_uri = arg.doc_uri } },
+        }, { bufnr = ctx.bufnr })
+      end
+    end)
+  end)
+end
 ```
 
 To check what is loaded, in the vim command line 

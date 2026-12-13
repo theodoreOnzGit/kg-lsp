@@ -130,6 +130,9 @@ pub fn handle_hover(state: &State, params: &HoverParams) -> Option<Hover> {
     }
 
     // 3. Fallback: cursor on any standalone verb/connector cue
+    //
+    // this helps syntax highlighting and hover for phrases where 
+    // things edges are not quite complete
     if let Some((start, end, kind, dir)) = state
         .predicates
         .find_spans(text)

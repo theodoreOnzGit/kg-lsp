@@ -77,7 +77,7 @@ pub(crate) fn match_request(req: Request,
             if let Ok((id, params)) =
                 req.extract::<CodeActionParams>(CodeActionRequest::METHOD)
             {
-                let actions = code_actions::handle_code_action(&params);
+                let actions = code_actions::handle_code_action(state, &params);
                 let resp = Response::new_ok(id, actions);
                 connection.sender.send(Message::Response(resp))?;
             }

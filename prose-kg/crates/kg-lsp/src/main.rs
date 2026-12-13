@@ -58,7 +58,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ),
         ),
         execute_command_provider: Some(ExecuteCommandOptions {
-            commands: vec![code_actions::CONFIRM_EDGE_CMD.to_string()],
+            commands: vec![
+                code_actions::CONFIRM_EDGE_CMD.to_string(),
+                code_actions::ADD_NODE_CMD.to_string(),
+                code_actions::ADD_ALIAS_CMD.to_string(),
+            ],
             ..Default::default()
         }),
         ..Default::default()
