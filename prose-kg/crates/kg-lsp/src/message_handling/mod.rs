@@ -1,14 +1,20 @@
+use lsp_types::request::{CodeActionRequest, ExecuteCommand, GotoDefinition, HoverRequest, Request as _};
 use lsp_types::{
-    DidChangeTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
+    DidChangeTextDocumentParams,
 };
 use lsp_types::notification::{
     DidChangeTextDocument, DidOpenTextDocument, DidSaveTextDocument,
     Notification as LspNotification,
 };
+use lsp_types::{
+    CodeActionParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
+    ExecuteCommandParams, HoverParams,
+    GotoDefinitionParams, 
+};
 
-use lsp_server::{Connection, IoThreads, Notification};
+use lsp_server::{Connection, IoThreads, Message, Notification, Request, Response};
 
-use crate::{State, publish_hints};
+use crate::{State, code_actions, definitions, handle_hover, publish_hints};
 
 pub(crate) fn match_notification(notif: Notification,
     connection: &Connection,
@@ -50,6 +56,59 @@ pub(crate) fn match_notification(notif: Notification,
             }
         }
         _ => {}
+    }
+    Ok(())
+}
+
+
+pub(crate) fn match_request(req: Request,
+    connection: &Connection,
+    state: &mut State)-> Result<(), Box<dyn std::error::Error>>{
+    match req.method.as_str() {
+        HoverRequest::METHOD => {
+            if let Ok((id, params)) = req.extract::<HoverParams>(HoverRequest::METHOD) {
+                let hover = handle_hover(&state, &params);
+                let resp = Response::new_ok(id, hover);
+                connection.sender.send(Message::Response(resp))?;
+            }
+        }
+        CodeActionRequest::METHOD => {
+            if let Ok((id, params)) =
+                req.extract::<CodeActionParams>(CodeActionRequest::METHOD)
+            {
+                let actions = code_actions::handle_code_action(&params);
+                let resp = Response::new_ok(id, actions);
+                connection.sender.send(Message::Response(resp))?;
+            }
+        }
+        ExecuteCommand::METHOD => {
+            if let Ok((id, params)) =
+                req.extract::<ExecuteCommandParams>(ExecuteCommand::METHOD)
+            {
+                if let Err(err) =
+                    code_actions::handle_execute_command(&connection, state, &params)
+                {
+                    eprintln!("[kg-lsp] executeCommand failed: {err}");
+                }
+                let resp = Response::new_ok(id, serde_json::Value::Null);
+                connection.sender.send(Message::Response(resp))?;
+            }
+        },
+        GotoDefinition::METHOD => {
+            if let Ok((id, params)) =
+                req.extract::<GotoDefinitionParams>(GotoDefinition::METHOD)
+            {
+                let def = definitions::handle_definition(&state, &params);
+                let resp = Response::new_ok(id, def);
+                connection.sender.send(Message::Response(resp))?;
+            }
+        },
+        _ => {
+            let resp = Response::new_ok(req.id, serde_json::Value::Null);
+            connection.sender.send(Message::Response(resp))?;
+        }
+
+
     }
     Ok(())
 }

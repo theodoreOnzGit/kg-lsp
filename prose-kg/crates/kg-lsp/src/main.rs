@@ -84,51 +84,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             Message::Notification(notif) => {
                 match_notification(notif, &connection, &mut state)?;
             },
-            Message::Request(req) => match req.method.as_str() {
-                HoverRequest::METHOD => {
-                    if let Ok((id, params)) = req.extract::<HoverParams>(HoverRequest::METHOD) {
-                        let hover = handle_hover(&state, &params);
-                        let resp = Response::new_ok(id, hover);
-                        connection.sender.send(Message::Response(resp))?;
-                    }
-                }
-                CodeActionRequest::METHOD => {
-                    if let Ok((id, params)) =
-                        req.extract::<CodeActionParams>(CodeActionRequest::METHOD)
-                    {
-                        let actions = code_actions::handle_code_action(&params);
-                        let resp = Response::new_ok(id, actions);
-                        connection.sender.send(Message::Response(resp))?;
-                    }
-                }
-                ExecuteCommand::METHOD => {
-                    if let Ok((id, params)) =
-                        req.extract::<ExecuteCommandParams>(ExecuteCommand::METHOD)
-                    {
-                        if let Err(err) =
-                            code_actions::handle_execute_command(&connection, &mut state, &params)
-                        {
-                            eprintln!("[kg-lsp] executeCommand failed: {err}");
-                        }
-                        let resp = Response::new_ok(id, serde_json::Value::Null);
-                        connection.sender.send(Message::Response(resp))?;
-                    }
-                },
-                GotoDefinition::METHOD => {
-                    if let Ok((id, params)) =
-                        req.extract::<GotoDefinitionParams>(GotoDefinition::METHOD)
-                    {
-                        let def = definitions::handle_definition(&state, &params);
-                        let resp = Response::new_ok(id, def);
-                        connection.sender.send(Message::Response(resp))?;
-                    }
-                },
-                _ => {
-                    let resp = Response::new_ok(req.id, serde_json::Value::Null);
-                    connection.sender.send(Message::Response(resp))?;
-                }
+            Message::Request(req) => {
+                match_request(req, &connection, &mut state)?;
             },
-            Message::Response(_) => {}
+            Message::Response(_) => {},
         }
     }
 
