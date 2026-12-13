@@ -123,6 +123,9 @@ require("lovemap")
 ```
 I put all the lua config in there.
 Make sure lovemap.lua is in the same directory as init.lua.
+This will go at the end of the init.lua, after all the plugins and everything.
+You will be installing telescope if you haven't already. 
+It is auto-configed inside lovemap.lua.
 
 
 To check what is loaded, in the vim command line 
