@@ -192,7 +192,7 @@ impl PredicateTable {
 
 fn insert_term(map: &mut BTreeMap<String, Vec<String>>, raw: &str, node_id: &str) {
     let trimmed = raw.trim();
-    if trimmed.chars().count() < 3 {
+    if trimmed.chars().count() < 2 || crate::common_words::is_common_word(trimmed) {
         return;
     }
     let key = trimmed.to_lowercase();

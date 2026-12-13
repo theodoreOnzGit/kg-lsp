@@ -162,30 +162,9 @@ pub fn handle_code_action(state: &State, params: &CodeActionParams) -> Vec<CodeA
 
     // Case 2: Unknown word (Normal) or highlighted phrase (Visual, including mixed known+unknown)
     if let Some(phrase) = target_phrase(state, params) {
-        if !node_choices.is_empty() {
-            let alias_payload = serde_json::json!({
-                "alias": phrase,
-                "nodes": node_choices,
-                "doc_uri": doc_uri,
-            });
-            actions.push(make_action(
-                format!("1. Map \"{phrase}\" to existing word (add alias)..."),
-                ADD_ALIAS_PROMPT_CMD,
-                alias_payload,
-                None,
-            ));
+        if is_visual || !kg_core::common_words::is_common_word(&phrase) {
+            // existing 1. Map to existing word + 2. Map to new word actions
         }
-
-        let node_payload = serde_json::json!({
-            "word": phrase,
-            "doc_uri": doc_uri,
-        });
-        actions.push(make_action(
-            format!("2. Map \"{phrase}\" to new word (add node)"),
-            ADD_NODE_PROMPT_CMD,
-            node_payload,
-            None,
-        ));
     }
 
     // Case 3: Mixed visual selection containing known words -> also offer adding a connection (ADR-13)
