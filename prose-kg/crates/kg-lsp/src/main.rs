@@ -1,3 +1,5 @@
+mod code_actions;
+
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -10,19 +12,24 @@ use lsp_types::notification::{
     DidChangeTextDocument, DidOpenTextDocument, DidSaveTextDocument,
     Notification as LspNotification, PublishDiagnostics,
 };
-use lsp_types::request::{HoverRequest, Request as LspRequest};
+use lsp_types::request::{
+    CodeActionRequest, ExecuteCommand, HoverRequest, Request as LspRequest,
+};
 use lsp_types::{
-    Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidOpenTextDocumentParams,
-    DidSaveTextDocumentParams, Hover, HoverContents, HoverParams, HoverProviderCapability,
-    InitializeParams, MarkupContent, MarkupKind, Position, PublishDiagnosticsParams, Range,
-    ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, Uri,
+    CodeActionParams, CodeActionProviderCapability, Diagnostic, DiagnosticSeverity,
+    DidChangeTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
+    ExecuteCommandOptions, ExecuteCommandParams, Hover, HoverContents, HoverParams,
+    HoverProviderCapability, InitializeParams, MarkupContent, MarkupKind, Position,
+    PublishDiagnosticsParams, Range, ServerCapabilities, TextDocumentSyncCapability,
+    TextDocumentSyncKind, Uri,
 };
 
-struct State {
-    pack: Pack,
-    symbols: SymbolTable,
-    predicates: PredicateTable,
-    buffers: HashMap<String, String>,
+pub(crate) struct State {
+    pub(crate) root: PathBuf,
+    pub(crate) pack: Pack,
+    pub(crate) symbols: SymbolTable,
+    pub(crate) predicates: PredicateTable,
+    pub(crate) buffers: HashMap<String, String>,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -33,12 +40,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             TextDocumentSyncKind::FULL,
         )),
         hover_provider: Some(HoverProviderCapability::Simple(true)),
+        code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
+        execute_command_provider: Some(ExecuteCommandOptions {
+            commands: vec![code_actions::CONFIRM_EDGE_CMD.to_string()],
+            ..Default::default()
+        }),
         ..Default::default()
     })?;
 
     let init_val = connection.initialize(caps)?;
     let init_params: InitializeParams = serde_json::from_value(init_val)?;
 
+    // here is where the code loads the packs
     let root = workspace_root(&init_params).unwrap_or_else(|| PathBuf::from("."));
     let pack = load_packs(&root);
     eprintln!(
@@ -50,6 +63,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let symbols = SymbolTable::build(&pack);
     let mut state = State {
+        root,
         pack,
         symbols,
         predicates: PredicateTable::default_english(),
@@ -94,18 +108,41 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 _ => {}
             },
-            Message::Request(req) => {
-                if req.method == HoverRequest::METHOD {
+            Message::Request(req) => match req.method.as_str() {
+                HoverRequest::METHOD => {
                     if let Ok((id, params)) = req.extract::<HoverParams>(HoverRequest::METHOD) {
                         let hover = handle_hover(&state, &params);
                         let resp = Response::new_ok(id, hover);
                         connection.sender.send(Message::Response(resp))?;
                     }
-                } else {
+                }
+                CodeActionRequest::METHOD => {
+                    if let Ok((id, params)) =
+                        req.extract::<CodeActionParams>(CodeActionRequest::METHOD)
+                    {
+                        let actions = code_actions::handle_code_action(&params);
+                        let resp = Response::new_ok(id, actions);
+                        connection.sender.send(Message::Response(resp))?;
+                    }
+                }
+                ExecuteCommand::METHOD => {
+                    if let Ok((id, params)) =
+                        req.extract::<ExecuteCommandParams>(ExecuteCommand::METHOD)
+                    {
+                        if let Err(err) =
+                            code_actions::handle_execute_command(&connection, &mut state, &params)
+                        {
+                            eprintln!("[kg-lsp] executeCommand failed: {err}");
+                        }
+                        let resp = Response::new_ok(id, serde_json::Value::Null);
+                        connection.sender.send(Message::Response(resp))?;
+                    }
+                }
+                _ => {
                     let resp = Response::new_ok(req.id, serde_json::Value::Null);
                     connection.sender.send(Message::Response(resp))?;
                 }
-            }
+            },
             Message::Response(_) => {}
         }
     }
@@ -124,7 +161,7 @@ fn workspace_root(params: &InitializeParams) -> Option<PathBuf> {
     url::Url::parse(uri).ok()?.to_file_path().ok()
 }
 
-fn load_packs(root: &Path) -> Pack {
+pub(crate) fn load_packs(root: &Path) -> Pack {
     let mut merged = Pack {
         id: "workspace".to_string(),
         scope: None,
@@ -154,7 +191,11 @@ fn load_packs(root: &Path) -> Pack {
 }
 
 fn handle_hover(state: &State, params: &HoverParams) -> Option<Hover> {
-    let uri = params.text_document_position_params.text_document.uri.as_str();
+    let uri = params
+        .text_document_position_params
+        .text_document
+        .uri
+        .as_str();
     let pos = params.text_document_position_params.position;
     let text = state.buffers.get(uri)?;
     let offset = position_to_byte_offset(text, pos)?;
@@ -210,13 +251,14 @@ fn handle_hover(state: &State, params: &HoverParams) -> Option<Hover> {
     })
 }
 
-fn publish_hints(
+pub(crate) fn publish_hints(
     connection: &Connection,
     state: &State,
     uri: Uri,
     text: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let spans = state.symbols.find_spans(text);
+    let doc_uri = uri.as_str().to_string();
     let mut diagnostics = Vec::new();
 
     for pair in spans.windows(2) {
@@ -253,6 +295,12 @@ fn publish_hints(
                 severity: Some(DiagnosticSeverity::HINT),
                 source: Some("kg-lsp".to_string()),
                 message: format!("Unconfirmed edge: {from} --{kind:?}--> {to}"),
+                data: Some(code_actions::make_diagnostic_data(
+                    from,
+                    to,
+                    &format!("{kind:?}"),
+                    &doc_uri,
+                )),
                 ..Default::default()
             });
         }

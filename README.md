@@ -103,5 +103,11 @@ if not ok then
 end
 ```
 
+To check what is loaded, in the vim command line 
+
+``` 
+lua vim.cmd.edit(vim.lsp.log.get_filename())
+```
+
 # License 
 AGPL-v3 or Later

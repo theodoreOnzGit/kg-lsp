@@ -1,0 +1,79 @@
+id = "gen4_sample"
+
+[[nodes]]
+id = "gen4:msre"
+title = "MSRE"
+aliases = ["Molten Salt Reactor Experiment", "MSRE"]
+summary = "Oak Ridge experimental molten-salt reactor operated in the 1960s."
+
+[[nodes]]
+id = "gen4:flibe"
+title = "FLiBe"
+aliases = ["FLiBe", "salt", "molten salt"]
+summary = "Lithium-beryllium fluoride molten salt coolant and fuel carrier."
+
+[[nodes]]
+id = "gen4:beryllium"
+title = "Beryllium"
+aliases = ["Beryllium", "Be"]
+summary = "Light alkaline earth metal present in FLiBe; toxic if inhaled or ingested."
+
+[[nodes]]
+id = "gen4:toxic"
+title = "Toxic"
+aliases = ["toxic", "toxicity"]
+summary = "Hazardous to biological organisms."
+
+[[nodes]]
+id = "gen4:food"
+title = "Food"
+aliases = ["food", "edible"]
+summary = "Safe for human consumption."
+
+[[nodes]]
+id = "gen4:lwr"
+title = "LWR"
+aliases = ["Light Water Reactor", "LWR"]
+summary = "Conventional water-cooled nuclear reactor operating at high pressure."
+
+[[nodes]]
+id = "gen4:hydrogen_explosion"
+title = "Hydrogen Explosion Risk"
+aliases = ["hydrogen explosion", "explosion risk"]
+summary = "Risk from steam-zirconium reaction at extreme temperatures."
+
+[[edges]]
+from = "gen4:msre"
+to = "gen4:flibe"
+kind = "Contains"
+note = "Primary fuel-bearing coolant salt"
+[edges.citation]
+source_id = "ORNL-4812"
+page = 12
+quote = "The MSRE used a molten LiF-BeF2-ZrF4-UF4 salt mixture."
+
+[[edges]]
+from = "gen4:flibe"
+to = "gen4:beryllium"
+kind = "Contains"
+
+[[edges]]
+from = "gen4:beryllium"
+to = "gen4:toxic"
+kind = "HasProperty"
+
+[[edges]]
+from = "gen4:toxic"
+to = "gen4:food"
+kind = "DisjointWith"
+
+[[edges]]
+from = "gen4:lwr"
+to = "gen4:hydrogen_explosion"
+kind = "HasRisk"
+
+[[edges]]
+from = "gen4:hydrogen_explosion"
+to = "gen4:msre"
+kind = "PreventedBy"
+
