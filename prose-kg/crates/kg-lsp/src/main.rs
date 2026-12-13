@@ -27,6 +27,8 @@ use lsp_types::{
     PublishDiagnosticsParams, Range, ServerCapabilities, TextDocumentSyncCapability,
     TextDocumentSyncKind, Uri, GotoDefinitionParams, Location, OneOf,
 };
+pub mod message_handling;
+pub use message_handling::*;
 
 pub(crate) struct State {
     pub(crate) root: PathBuf,
@@ -67,7 +69,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let symbols = SymbolTable::build(&pack);
-    let node_locations = definition::index_pack_locations(&root),
+    let node_locations = definitions::index_pack_locations(&root);
     let mut state = State {
         root,
         pack,
@@ -79,41 +81,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     for msg in &connection.receiver {
         match msg {
-            Message::Notification(notif) => match notif.method.as_str() {
-                DidOpenTextDocument::METHOD => {
-                    if let Ok(params) =
-                        notif.extract::<DidOpenTextDocumentParams>(DidOpenTextDocument::METHOD)
-                    {
-                        let uri = params.text_document.uri;
-                        let text = params.text_document.text;
-                        state.buffers.insert(uri.as_str().to_string(), text.clone());
-                        publish_hints(&connection, &state, uri, &text)?;
-                    }
-                }
-                DidChangeTextDocument::METHOD => {
-                    if let Ok(params) =
-                        notif.extract::<DidChangeTextDocumentParams>(DidChangeTextDocument::METHOD)
-                    {
-                        if let Some(change) = params.content_changes.into_iter().last() {
-                            let uri = params.text_document.uri;
-                            state
-                                .buffers
-                                .insert(uri.as_str().to_string(), change.text.clone());
-                            publish_hints(&connection, &state, uri, &change.text)?;
-                        }
-                    }
-                }
-                DidSaveTextDocument::METHOD => {
-                    if let Ok(params) =
-                        notif.extract::<DidSaveTextDocumentParams>(DidSaveTextDocument::METHOD)
-                    {
-                        let uri = params.text_document.uri;
-                        if let Some(text) = state.buffers.get(uri.as_str()).cloned() {
-                            publish_hints(&connection, &state, uri, &text)?;
-                        }
-                    }
-                }
-                _ => {}
+            Message::Notification(notif) => {
+                match_notification(notif, &connection, &mut state)?;
             },
             Message::Request(req) => match req.method.as_str() {
                 HoverRequest::METHOD => {
@@ -144,21 +113,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         let resp = Response::new_ok(id, serde_json::Value::Null);
                         connection.sender.send(Message::Response(resp))?;
                     }
-                }
+                },
+                GotoDefinition::METHOD => {
+                    if let Ok((id, params)) =
+                        req.extract::<GotoDefinitionParams>(GotoDefinition::METHOD)
+                    {
+                        let def = definitions::handle_definition(&state, &params);
+                        let resp = Response::new_ok(id, def);
+                        connection.sender.send(Message::Response(resp))?;
+                    }
+                },
                 _ => {
                     let resp = Response::new_ok(req.id, serde_json::Value::Null);
                     connection.sender.send(Message::Response(resp))?;
                 }
             },
-            GotoDefinition::METHOD => {
-                if let Ok((id, params)) =
-                    req.extract::<GotoDefinitionParams>(GotoDefinition::METHOD)
-                {
-                    let def = definition::handle_definition(&state, &params);
-                    let resp = Response::new_ok(id, def);
-                    connection.sender.send(Message::Response(resp))?;
-                }
-            }
             Message::Response(_) => {}
         }
     }
@@ -166,6 +135,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     io_threads.join()?;
     Ok(())
 }
+
+
 
 fn workspace_root(params: &InitializeParams) -> Option<PathBuf> {
     let uri = params

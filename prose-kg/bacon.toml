@@ -4,6 +4,16 @@ default_job = "check"
 command = ["cargo", "check", "--workspace", "--release", "--color", "always"]
 need_stdout = false
 
+[jobs.install]
+command = [
+    "cargo", "install",
+    "--path", "crates/kg-lsp",
+    "--color", "always",
+]
+need_stdout = true
+allow_warnings = true
+watch = ["crates"]
+
 [jobs.nostd]
 command = ["cargo", "check", "-p", "kg-core", "--no-default-features", "--release", "--color", "always"]
 need_stdout = false
@@ -16,14 +26,6 @@ need_stdout = true
 command = ["cargo", "clippy", "--workspace", "--all-targets", "--release", "--color", "always"]
 need_stdout = false
 
-[jobs.install]
-command = [
-    "cargo", "install",
-    "--path", "crates/kg-lsp",
-    "--color", "always",
-]
-need_stdout = true
-watch = ["crates"]
 
 
 [keybindings]
