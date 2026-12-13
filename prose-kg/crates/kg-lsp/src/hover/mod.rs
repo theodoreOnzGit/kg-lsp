@@ -1,4 +1,4 @@
-use kg_core::matcher::Direction;
+use kg_core::{matcher::Direction, model::EdgeKind};
 use lsp_types::{Hover, HoverContents, HoverParams, MarkupContent, MarkupKind, Range};
 
 use crate::{State, byte_offset_to_position, position_to_byte_offset};
@@ -24,6 +24,7 @@ pub fn handle_hover(state: &State, params: &HoverParams) -> Option<Hover> {
     }
 
     // 2. Cursor on a connector bridge between two nodes -> show edge card
+    // 2. Cursor on a connector bridge between two nodes -> show verb + connection
     for pair in spans.windows(2) {
         let (a, b) = (&pair[0], &pair[1]);
         if offset < a.end_byte || offset > b.start_byte {
@@ -40,9 +41,28 @@ pub fn handle_hover(state: &State, params: &HoverParams) -> Option<Hover> {
             continue;
         };
 
-        let mut md = String::new();
-        let mut found_confirmed = false;
+        // --- 1. Verb ---
+        let mut traits = vec![edge_phase(kind)];
+        if kind.is_asymmetric() {
+            traits.push("asymmetric");
+        }
+        if kind.is_acyclic() {
+            traits.push("acyclic");
+        }
+        let dir_label = match dir {
+            Direction::Forward => "Forward",
+            Direction::Reverse => "Reverse",
+        };
+        let mut md = format!(
+            "### Verb: `{:?}` ({})\nMatched: `{}` · Direction: {}\n\n",
+            kind,
+            traits.join(" · "),
+            bridge.trim(),
+            dir_label,
+        );
 
+        // --- 2. Connection ---
+        let mut found_confirmed = false;
         for a_id in &a.candidate_ids {
             for b_id in &b.candidate_ids {
                 let (from, to) = match dir {
@@ -58,10 +78,7 @@ pub fn handle_hover(state: &State, params: &HoverParams) -> Option<Hover> {
                     found_confirmed = true;
                     let from_title = node_title(state, &edge.from);
                     let to_title = node_title(state, &edge.to);
-                    md.push_str(&format!(
-                        "### {} --`{:?}`--> {}\n\n",
-                        from_title, edge.kind, to_title
-                    ));
+                    md.push_str(&format!("### Connection: {from_title} → {to_title}\n"));
                     if let Some(note) = &edge.note {
                         md.push_str(&format!("{note}\n\n"));
                     }
@@ -78,6 +95,9 @@ pub fn handle_hover(state: &State, params: &HoverParams) -> Option<Hover> {
                             md.push_str(&format!("\n> {q}\n"));
                         }
                     }
+                    if edge.note.is_none() && edge.citation.is_none() {
+                        md.push_str("Confirmed in pack.\n");
+                    }
                     md.push('\n');
                 }
             }
@@ -89,24 +109,24 @@ pub fn handle_hover(state: &State, params: &HoverParams) -> Option<Hover> {
                     Direction::Forward => (a_id, b_id),
                     Direction::Reverse => (b_id, a_id),
                 };
+                let from_title = node_title(state, from);
+                let to_title = node_title(state, to);
                 md.push_str(&format!(
-                    "### Unconfirmed Edge\n\n`{from}` --`{kind:?}`--> `{to}`\n\nUse `<leader>ca` to confirm and save to `packs/personal.toml`."
+                    "### Connection: {from_title} → {to_title} (Unconfirmed)\nUse `<leader>ca` to confirm and save to `packs/personal.toml`."
                 ));
             }
         }
 
-        if !md.is_empty() {
-            return Some(Hover {
-                contents: HoverContents::Markup(MarkupContent {
-                    kind: MarkupKind::Markdown,
-                    value: md.trim().to_string(),
-                }),
-                range: Some(Range {
-                    start: byte_offset_to_position(text, a.end_byte),
-                    end: byte_offset_to_position(text, b.start_byte),
-                }),
-            });
-        }
+        return Some(Hover {
+            contents: HoverContents::Markup(MarkupContent {
+                kind: MarkupKind::Markdown,
+                value: md.trim().to_string(),
+            }),
+            range: Some(Range {
+                start: byte_offset_to_position(text, a.end_byte),
+                end: byte_offset_to_position(text, b.start_byte),
+            }),
+        });
     }
 
     None
@@ -166,4 +186,25 @@ fn node_title<'a>(state: &'a State, id: &'a str) -> &'a str {
         .find(|n| n.id == id)
         .map(|n| n.title.as_str())
         .unwrap_or(id)
+}
+fn edge_phase(kind: EdgeKind) -> &'static str {
+    match kind {
+        EdgeKind::KindOf
+        | EdgeKind::PartOf
+        | EdgeKind::Contains
+        | EdgeKind::Uses
+        | EdgeKind::PlaysRole
+        | EdgeKind::HasProperty
+        | EdgeKind::AliasOf
+        | EdgeKind::RelatesTo => "Stage",
+        EdgeKind::CausedBy
+        | EdgeKind::HasRisk
+        | EdgeKind::Contradicts
+        | EdgeKind::DisjointWith
+        | EdgeKind::ForbidsProperty => "Tension",
+        EdgeKind::SupportedBy
+        | EdgeKind::CounteredBy
+        | EdgeKind::PreventedBy
+        | EdgeKind::SolvedBy => "Release",
+    }
 }
