@@ -172,6 +172,22 @@ impl PredicateTable {
         }
         None
     }
+
+    /// for syntax highlighting
+    pub fn find_spans(&self, text: &str) -> Vec<(usize, usize, EdgeKind, Direction)> {
+        let Some(ac) = &self.ac else {
+            return Vec::new();
+        };
+        let mut spans = Vec::new();
+        for mat in ac.find_iter(text) {
+            let (start, end) = (mat.start(), mat.end());
+            if is_whole_word(text, start, end) {
+                let (kind, dir) = self.targets[mat.pattern().as_usize()];
+                spans.push((start, end, kind, dir));
+            }
+        }
+        spans
+    }
 }
 
 fn insert_term(map: &mut BTreeMap<String, Vec<String>>, raw: &str, node_id: &str) {

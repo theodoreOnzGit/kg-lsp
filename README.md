@@ -123,6 +123,15 @@ vim.lsp.config('kg_lsp', {
   root_markers = { 'packs', '.git' },
 })
 vim.lsp.enable('kg_lsp')
+
+local function set_kg_highlights()
+  vim.api.nvim_set_hl(0, '@lsp.type.kgNoun',     { fg = '#98C379' }) -- Soft Green
+  vim.api.nvim_set_hl(0, '@lsp.type.kgProperty', { fg = '#E5A95C' }) -- Warm Orange
+  vim.api.nvim_set_hl(0, '@lsp.type.kgVerb',     { fg = '#7AA2F7' }) -- Soft Blue
+end
+
+set_kg_highlights()
+vim.api.nvim_create_autocmd('ColorScheme', { callback = set_kg_highlights })
 ```
 Of course, neovim can be nasty if the config doesn't setup properly,
 for a nicer config which is safer from errors, like if the binary is not 
@@ -163,6 +172,15 @@ end)
 if not ok then
   vim.notify('kg-lsp setup skipped: ' .. tostring(err), vim.log.levels.WARN)
 end
+
+local function set_kg_highlights()
+  vim.api.nvim_set_hl(0, '@lsp.type.kgNoun',     { fg = '#98C379' }) -- Soft Green
+  vim.api.nvim_set_hl(0, '@lsp.type.kgProperty', { fg = '#E5A95C' }) -- Warm Orange
+  vim.api.nvim_set_hl(0, '@lsp.type.kgVerb',     { fg = '#7AA2F7' }) -- Soft Blue
+end
+
+set_kg_highlights()
+vim.api.nvim_create_autocmd('ColorScheme', { callback = set_kg_highlights })
 ```
 
 To check what is loaded, in the vim command line 

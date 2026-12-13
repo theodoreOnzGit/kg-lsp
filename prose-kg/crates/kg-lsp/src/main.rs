@@ -4,6 +4,8 @@ mod code_actions;
 mod definitions;
 /// for hover 
 mod hover;
+/// for syntax highlighting
+mod semantic_tokens;
 
 use std::collections::HashMap;
 use std::fs;
@@ -22,12 +24,7 @@ use lsp_types::request::{
     GotoDefinition
 };
 use lsp_types::{
-    CodeActionParams, CodeActionProviderCapability, Diagnostic, DiagnosticSeverity,
-    DidChangeTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams,
-    ExecuteCommandOptions, ExecuteCommandParams, Hover, HoverContents, HoverParams,
-    HoverProviderCapability, InitializeParams, MarkupContent, MarkupKind, Position,
-    PublishDiagnosticsParams, Range, ServerCapabilities, TextDocumentSyncCapability,
-    TextDocumentSyncKind, Uri, GotoDefinitionParams, Location, OneOf,
+    CodeActionParams, CodeActionProviderCapability, Diagnostic, DiagnosticSeverity, DidChangeTextDocumentParams, DidOpenTextDocumentParams, DidSaveTextDocumentParams, ExecuteCommandOptions, ExecuteCommandParams, GotoDefinitionParams, Hover, HoverContents, HoverParams, HoverProviderCapability, InitializeParams, Location, MarkupContent, MarkupKind, OneOf, Position, PublishDiagnosticsParams, Range, SemanticTokensFullOptions, SemanticTokensOptions, SemanticTokensServerCapabilities, ServerCapabilities, TextDocumentSyncCapability, TextDocumentSyncKind, Uri,
 };
 pub mod message_handling;
 pub use message_handling::*;
@@ -51,6 +48,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         hover_provider: Some(HoverProviderCapability::Simple(true)),
         definition_provider: Some(OneOf::Left(true)),
         code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
+        semantic_tokens_provider: Some(
+            SemanticTokensServerCapabilities::SemanticTokensOptions(
+                SemanticTokensOptions {
+                    legend: semantic_tokens::legend(),
+                    full: Some(SemanticTokensFullOptions::Bool(true)),
+                    ..Default::default()
+                },
+            ),
+        ),
         execute_command_provider: Some(ExecuteCommandOptions {
             commands: vec![code_actions::CONFIRM_EDGE_CMD.to_string()],
             ..Default::default()

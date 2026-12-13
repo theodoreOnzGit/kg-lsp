@@ -1,6 +1,6 @@
-use lsp_types::request::{CodeActionRequest, ExecuteCommand, GotoDefinition, HoverRequest, Request as _};
+use lsp_types::request::{CodeActionRequest, ExecuteCommand, GotoDefinition, HoverRequest, Request as _, SemanticTokensFullRequest};
 use lsp_types::{
-    DidChangeTextDocumentParams,
+    DidChangeTextDocumentParams, SemanticTokensParams,
 };
 use lsp_types::notification::{
     DidChangeTextDocument, DidOpenTextDocument, DidSaveTextDocument,
@@ -15,7 +15,7 @@ use lsp_types::{
 use lsp_server::{Connection, IoThreads, Message, Notification, Request, Response};
 
 use crate::hover::handle_hover;
-use crate::{State, code_actions, definitions, publish_hints};
+use crate::{State, code_actions, definitions, publish_hints, semantic_tokens};
 
 pub(crate) fn match_notification(notif: Notification,
     connection: &Connection,
@@ -104,6 +104,15 @@ pub(crate) fn match_request(req: Request,
                 connection.sender.send(Message::Response(resp))?;
             }
         },
+        SemanticTokensFullRequest::METHOD => {
+            if let Ok((id, params)) =
+                req.extract::<SemanticTokensParams>(SemanticTokensFullRequest::METHOD)
+            {
+                let result = semantic_tokens::handle_semantic_tokens_full(state, &params);
+                let resp = Response::new_ok(id, result);
+                connection.sender.send(Message::Response(resp))?;
+            }
+        }
         _ => {
             let resp = Response::new_ok(req.id, serde_json::Value::Null);
             connection.sender.send(Message::Response(resp))?;

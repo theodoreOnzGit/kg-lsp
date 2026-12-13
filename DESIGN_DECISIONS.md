@@ -86,3 +86,22 @@
   - Attached photo albums, including manually highlighted and rotatable couple photos that inform the colour palette and visual theme.
   - The couple's documented dreams, aspirations, and aesthetic preferences.
 - **Interactive Story Nodes:** Clicking any node in the GUI opens its corresponding story card with prose, photos, dates, and linked memories.
+
+## ADR-12: Unknown Word/Phrase Mapping & Fuzzy Alias Search
+- **Timestamp:** 2026-12-13 15:47 SGT (UTC+08:00)
+- **Trigger:** `<leader>ca` on an unknown word (Normal mode) or a highlighted word/phrase (Visual mode).
+- **Menu Options:**
+  1. **Map to an existing word (add alias for node):** Opens a fuzzy finder searchable across existing node titles, definitions/summaries, and existing aliases.
+  2. **Map to a new word (new node):** Creates a new node entry in the knowledge graph.
+
+## ADR-13: Mixed-Selection Menu, Known-Word Connection Constraint & Semantic Highlighting
+- **Timestamp:** 2026-12-13 15:47 SGT (UTC+08:00)
+- **Mixed Selection:** Highlighting a set of both known and unknown words presents a choice to either **define words/phrases** or **add connections**.
+- **Connection Rule:** Connections can **only** be added between **known words**.
+- **Syntax Highlighting (LSP Semantic Tokens):**
+  - Highlight known words, aliases, and verbs/connectors directly in the editor.
+  - **No** syntax highlighting for full connections, to avoid excessive visual clutter.
+  - **Colour Scheme (dark / light terminal pairs):**
+    - Known words / properties: Warm Orange (`#E5A95C` / `#B35900`)
+    - Nouns / people / subjects: Soft Green (`#98C379` / `#2E6F40`)
+    - Verbs / connectors: Soft Blue (`#7AA2F7` / `#2563EB`)
