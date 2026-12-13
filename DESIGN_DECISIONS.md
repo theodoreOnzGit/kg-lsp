@@ -1,8 +1,9 @@
-# prose-kg — Architecture & Design Decisions
+# love-mapping-software (`prose-kg`) — Architecture & Design Decisions
 
 - **Author:** Theodore Ong (`theodoreOnzGit`)
-- **Project:** `prose-kg` (Deterministic Tension–Release Knowledge-Graph LSP)
-- **Date & Timestamp:** 2026-12-13 08:24 SGT (UTC+08:00)
+- **Repository:** `love-mapping-software` (powered by `prose-kg`, Deterministic Tension–Release Knowledge-Graph LSP)
+- **Created:** 2026-12-13 08:24 SGT (UTC+08:00)
+- **Last Updated:** 2026-12-13 13:55 SGT (UTC+08:00)
 - **License:** `AGPL-3.0-or-later`
 
 ## ADR-01: Hexagonal `no_std` Core with Thin Adapters
@@ -41,15 +42,47 @@
 - **Rationale:** Fast, predictable, zero-LLM-dependency matching suitable for real-time editor diagnostics.
 
 ## ADR-06: Defensive Neovim 0.11+ Integration & Editor UX
-- **Decision:** Register `kg-lsp` via `vim.lsp.config('kg_lsp', ...)` wrapped in `pcall`, guarded by `vim.fn.executable('kg-lsp') == 1`, with an `on_exit` handler wrapped in `vim.schedule`.
+- **Decision:** Register `kg-lsp` via `vim.lsp.config('kg_lsp', ...)` (`root_markers = { 'packs', '.git' }`) wrapped in `pcall`, guarded by `vim.fn.executable('kg-lsp') == 1`, with an `on_exit` handler wrapped in `vim.schedule`.
 - **UX Workflow:**
-  - Implemented: `K` hover cards and `Hint` diagnostics (`PublishDiagnostics`) for unconfirmed nodes/edges.
-  - Planned next: `gd` / `Ctrl-O` navigation into `packs/*.toml` and `Citation.line`, plus `codeAction` to confirm edges in a KG buffer via `:w`.
+  - Implemented: `K` hover cards (nodes, verbs, and connections), `Hint` diagnostics (`PublishDiagnostics`) for unconfirmed edges, `<leader>ca` code actions confirming edges into `packs/personal.toml`, and `gd` / `Ctrl-O` navigation into `packs/*.toml`.
 - **Rationale:** Ensures Neovim stays usable and recovers gracefully if `kg-lsp` fails to compile, crashes, or isn't on `PATH`.
 
 ## ADR-07: Workspace Structure & Engineering Conventions
 - **Layout:** Cargo workspace (Rust edition `2024`) with `crates/{kg-core, kg-lsp, kg-cli}`, `packs/`, and `.github/workflows/`.
 - **Module Style:** Prefer directory modules (`<module>/mod.rs`, e.g., `validate/mod.rs`, `matcher/mod.rs`) over flat `.rs` files.
 - **Dev Tooling:**
-  - `bacon.toml` configured for live background jobs (`check`, `nostd`, `test`, `clippy` using `--release --color always`).
   - `.gitattributes` enforcing LF by default (`* text=auto eol=lf`) and CRLF for PowerShell scripts (`*.ps1 text eol=crlf`).
+
+## ADR-08: Modular `kg-lsp`, Connector `gd`, Verb+Connection Hover & `cargo watch`
+- **Timestamp:** 2026-12-13 11:25 SGT (UTC+08:00)
+- **Module Split:** Decomposed `crates/kg-lsp/src/` into `code_actions/mod.rs`, `definitions/mod.rs`, `hover/mod.rs`, and `message_handling/mod.rs` (first-layer `match_notification` and `match_request` dispatch).
+- **Connector Navigation & Hover:**
+  - `gd` indexes both `[[nodes]]` and `[[edges]]` (`PackIndex`), allowing jumps from connector words directly to the corresponding edge definition in `packs/*.toml` and hot-reloading after `<leader>ca` confirmations.
+  - `K` hover on connector words displays two structured sections: (1) **Verb** metadata (Tension–Release phase, asymmetric/acyclic traits, matched cue, direction) followed by (2) **Connection** details (note, `@source_id`, `page`/`line`, verbatim `quote`, or unconfirmed prompt).
+- **Watch Workflow:** Switched from `bacon` to `cargo watch -c -x "check --workspace" -s "cargo install --path crates/kg-lsp"` inside `tmux` to avoid nested TUI scroll conflicts.
+
+## ADR-09: `<leader>ca` Knowledge-Graph Construction Menu & Pronoun Policy
+- **Timestamp:** 2026-12-13 12:59 SGT (UTC+08:00)
+- **Known Nodes:** Pressing `<leader>ca` on an already-known node only offers registering connections (edges).
+- **Unknown Words & Phrases:** Pressing `<leader>ca` in Normal mode selects a single word; in Visual mode it selects a multi-word phrase, offering:
+  1. Register connection
+  2. Add new node (unifying subjects, nouns, people, and adjectives/properties)
+  3. Add to existing node (register alias via fuzzy-finder popup)
+  *(Exact interactive UX for items 1 and 2 under design.)*
+- **Pronouns & Common Words:** Pronouns (`it`, `her`, `his`, `she`, `this`) are not highlighted as undefined-word noise due to dynamic/ambiguous referents, but are recognised as potential bridges that can give rise to candidate connections across sentences.
+
+## ADR-10: Repository Scope (`love-mapping-software`) & Multi-Domain Reuse
+- **Timestamp:** 2026-12-13 13:22 SGT (UTC+08:00)
+- **Decision:** Renamed the repository to `love-mapping-software`, treating `prose-kg` (`kg-core`, `kg-lsp`, `kg-cli`) as core reusable crates inside the workspace.
+- **Scope:** Supports personal love-map / wedding-story prose, family memory preservation, and general technical or logistics planning graphs on the same deterministic `kg-core` engine.
+
+## ADR-11: Two-Tier Tauri GUI, Encrypted Local Storage & Graph-Driven Aesthetic
+- **Timestamp:** 2026-12-13 13:54 SGT (UTC+08:00)
+- **GUI Framework:** Target **Tauri** (web frontend powered by `kg-core`) so the love-map experience extends beyond Neovim to a couple/family-friendly interface and wedding website.
+- **Public vs. Private Split:**
+  - **Public-facing wedding / couple site:** Can be stored and hosted via GitHub.
+  - **Private marriage / love map:** Entire data storage encrypted and stored locally.
+- **Graph-Driven Look & Feel:** Start from a curated set of base templates whose colours, imagery, and feel are dynamically informed by the love-map knowledge graph—specifically:
+  - Attached photo albums, including manually highlighted and rotatable couple photos that inform the colour palette and visual theme.
+  - The couple's documented dreams, aspirations, and aesthetic preferences.
+- **Interactive Story Nodes:** Clicking any node in the GUI opens its corresponding story card with prose, photos, dates, and linked memories.
