@@ -15,6 +15,48 @@ use crate::{State, load_packs, position_to_byte_offset, publish_hints};
 // Server-executed commands
 pub const CONFIRM_EDGE_CMD: &str = "kg.confirmEdge";
 pub const ADD_NODE_CMD: &str = "kg.addNode";
+const ADD_NODE_PROMPT_CMD: &str = "kg.addNodePrompt";
+
+fn toml_escape(s: &str) -> String {
+    s.replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('\n', "\\n")
+}
+
+fn edge_kind_options() -> Vec<serde_json::Value> {
+    const KINDS: &[(&str, &str)] = &[
+        // Stage
+        ("kind_of",          "[Stage] is a kind of"),
+        ("part_of",          "[Stage] is part of"),
+        ("contains",         "[Stage] contains"),
+        ("uses",             "[Stage] uses"),
+        ("plays_role",       "[Stage] plays role of"),
+        ("has_property",     "[Stage] has property"),
+        ("alias_of",         "[Stage] is an alias of"),
+        ("relates_to",       "[Stage] relates to"),
+        // Tension
+        ("caused_by",        "[Tension] is caused by"),
+        ("has_risk",         "[Tension] has risk of"),
+        ("contradicts",      "[Tension] contradicts"),
+        ("disjoint_with",    "[Tension] is disjoint with"),
+        ("forbids_property", "[Tension] forbids property"),
+        // Release
+        ("supported_by",     "[Release] is supported by"),
+        ("countered_by",     "[Release] is countered by"),
+        ("prevented_by",     "[Release] is prevented by"),
+        ("solved_by",        "[Release] is solved by"),
+    ];
+
+    KINDS
+        .iter()
+        .map(|(value, desc)| {
+            serde_json::json!({
+                "value": value,
+                "label": format!("{value:<18} {desc}"),
+            })
+        })
+        .collect()
+}
 pub const ADD_ALIAS_CMD: &str = "kg.addAlias";
 
 // Client-side Neovim picker commands (trigger vim.ui.select, then call server command)
@@ -90,6 +132,7 @@ pub fn handle_code_action(state: &State, params: &CodeActionParams) -> Vec<CodeA
                     "from_id": node_id,
                     "from_title": node_title,
                     "nodes": node_choices,
+                    "kinds": edge_kind_options(),
                     "doc_uri": doc_uri,
                 });
                 actions.push(make_action(title, ADD_CONNECTION_PROMPT_CMD, payload, None));
@@ -120,7 +163,7 @@ pub fn handle_code_action(state: &State, params: &CodeActionParams) -> Vec<CodeA
         });
         actions.push(make_action(
             format!("2. Map \"{phrase}\" to new word (add node)"),
-            ADD_NODE_CMD,
+            ADD_NODE_PROMPT_CMD,
             node_payload,
             None,
         ));
@@ -173,12 +216,13 @@ pub fn handle_execute_command(
             let Some(word) = arg.get("word").and_then(|v| v.as_str()) else {
                 return Ok(());
             };
+            let summary = arg.get("summary").and_then(|v| v.as_str()).unwrap_or("").trim();
             let id = format!("personal:{}", slugify(word));
             let mut file = open_personal_toml(&state.root)?;
             writeln!(
                 file,
-                "\n[[nodes]]\nid = {:?}\ntitle = {:?}\naliases = [{:?}]\nsummary = \"\"",
-                id, word, word
+                "\n[[nodes]]\nid = {:?}\ntitle = {:?}\naliases = [{:?}]\nsummary = {:?}",
+                id, word, word, summary
             )?;
             file.flush()?;
         }
@@ -433,43 +477,3 @@ fn pascal_to_snake(s: &str) -> String {
     out
 }
 
-fn toml_escape(s: &str) -> String {
-    s.replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('\n', "\\n")
-}
-
-fn edge_kind_options() -> Vec<serde_json::Value> {
-    const KINDS: &[(&str, &str)] = &[
-        // Stage
-        ("kind_of",          "[Stage] is a kind of"),
-        ("part_of",          "[Stage] is part of"),
-        ("contains",         "[Stage] contains"),
-        ("uses",             "[Stage] uses"),
-        ("plays_role",       "[Stage] plays role of"),
-        ("has_property",     "[Stage] has property"),
-        ("alias_of",         "[Stage] is an alias of"),
-        ("relates_to",       "[Stage] relates to"),
-        // Tension
-        ("caused_by",        "[Tension] is caused by"),
-        ("has_risk",         "[Tension] has risk of"),
-        ("contradicts",      "[Tension] contradicts"),
-        ("disjoint_with",    "[Tension] is disjoint with"),
-        ("forbids_property", "[Tension] forbids property"),
-        // Release
-        ("supported_by",     "[Release] is supported by"),
-        ("countered_by",     "[Release] is countered by"),
-        ("prevented_by",     "[Release] is prevented by"),
-        ("solved_by",        "[Release] is solved by"),
-    ];
-
-    KINDS
-        .iter()
-        .map(|(value, desc)| {
-            serde_json::json!({
-                "value": value,
-                "label": format!("{value:<18} {desc}"),
-            })
-        })
-        .collect()
-}
