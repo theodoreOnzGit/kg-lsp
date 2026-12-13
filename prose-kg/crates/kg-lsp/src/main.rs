@@ -1,4 +1,7 @@
+/// for code actions, confirming graph edges (connections)
 mod code_actions;
+/// for gotodefintion
+mod definitions;
 
 use std::collections::HashMap;
 use std::fs;
@@ -14,6 +17,7 @@ use lsp_types::notification::{
 };
 use lsp_types::request::{
     CodeActionRequest, ExecuteCommand, HoverRequest, Request as LspRequest,
+    GotoDefinition
 };
 use lsp_types::{
     CodeActionParams, CodeActionProviderCapability, Diagnostic, DiagnosticSeverity,
@@ -21,7 +25,7 @@ use lsp_types::{
     ExecuteCommandOptions, ExecuteCommandParams, Hover, HoverContents, HoverParams,
     HoverProviderCapability, InitializeParams, MarkupContent, MarkupKind, Position,
     PublishDiagnosticsParams, Range, ServerCapabilities, TextDocumentSyncCapability,
-    TextDocumentSyncKind, Uri,
+    TextDocumentSyncKind, Uri, GotoDefinitionParams, Location, OneOf,
 };
 
 pub(crate) struct State {
@@ -30,6 +34,7 @@ pub(crate) struct State {
     pub(crate) symbols: SymbolTable,
     pub(crate) predicates: PredicateTable,
     pub(crate) buffers: HashMap<String, String>,
+    pub(crate) node_locations: HashMap<String, Location>,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -62,12 +67,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let symbols = SymbolTable::build(&pack);
+    let node_locations = definition::index_pack_locations(&root),
     let mut state = State {
         root,
         pack,
         symbols,
         predicates: PredicateTable::default_english(),
         buffers: HashMap::new(),
+        node_locations,
     };
 
     for msg in &connection.receiver {
@@ -143,6 +150,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     connection.sender.send(Message::Response(resp))?;
                 }
             },
+            GotoDefinition::METHOD => {
+                if let Ok((id, params)) =
+                    req.extract::<GotoDefinitionParams>(GotoDefinition::METHOD)
+                {
+                    let def = definition::handle_definition(&state, &params);
+                    let resp = Response::new_ok(id, def);
+                    connection.sender.send(Message::Response(resp))?;
+                }
+            }
             Message::Response(_) => {}
         }
     }

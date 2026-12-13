@@ -1,0 +1,6 @@
+id = "personal"
+
+[[edges]]
+from = "gen4:lwr"
+to = "gen4:beryllium"
+kind = "contains"
