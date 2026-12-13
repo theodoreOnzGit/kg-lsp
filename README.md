@@ -48,6 +48,18 @@ the data necessary to "autocomplete" your love map as you type text.
 I hope that it makes love mapping a more fun activity that we can do as a 
 couple.
 
+# Presentation 
+
+So graphs are the backend, but what is the frontend? Basically, we are taking 
+the information from the graph, and letting us do CRUD (Create Read Update Delete)
+via a GUI. And this GUI better look good! The GUI can be a webpage, or local 
+desktop app. Or even an Android or iOS app. Writing the backend in Rust 
+(no_std + alloc) makes it as platform agnostic as possible to maximise 
+portability.
+
+What should the frontend look like? I'm still stewing on it now, but will 
+get back to it later.
+
 # prose-kg, powering the love mapping software
 
 A low-memory, deterministic-first **Tension–Release Knowledge-Graph LSP** written in Rust.
