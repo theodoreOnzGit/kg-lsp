@@ -107,6 +107,7 @@ pub fn handle_execute_command(
 
     state.pack = load_packs(&state.root);
     state.symbols = SymbolTable::build(&state.pack);
+    state.pack_index = crate::definitions::index_pack_locations(&state.root);
 
     if let Some(doc_uri) = arg.get("doc_uri").and_then(|v| v.as_str()) {
         if let (Ok(uri), Some(text)) = (doc_uri.parse::<Uri>(), state.buffers.get(doc_uri).cloned())

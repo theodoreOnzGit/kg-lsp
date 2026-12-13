@@ -14,7 +14,8 @@ use lsp_types::{
 
 use lsp_server::{Connection, IoThreads, Message, Notification, Request, Response};
 
-use crate::{State, code_actions, definitions, handle_hover, publish_hints};
+use crate::hover::handle_hover;
+use crate::{State, code_actions, definitions, publish_hints};
 
 pub(crate) fn match_notification(notif: Notification,
     connection: &Connection,
@@ -67,7 +68,7 @@ pub(crate) fn match_request(req: Request,
     match req.method.as_str() {
         HoverRequest::METHOD => {
             if let Ok((id, params)) = req.extract::<HoverParams>(HoverRequest::METHOD) {
-                let hover = handle_hover(&state, &params);
+                let hover = handle_hover(state, &params);
                 let resp = Response::new_ok(id, hover);
                 connection.sender.send(Message::Response(resp))?;
             }

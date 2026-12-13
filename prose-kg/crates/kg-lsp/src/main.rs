@@ -2,6 +2,8 @@
 mod code_actions;
 /// for gotodefintion
 mod definitions;
+/// for hover 
+mod hover;
 
 use std::collections::HashMap;
 use std::fs;
@@ -36,7 +38,7 @@ pub(crate) struct State {
     pub(crate) symbols: SymbolTable,
     pub(crate) predicates: PredicateTable,
     pub(crate) buffers: HashMap<String, String>,
-    pub(crate) node_locations: HashMap<String, Location>,
+    pub(crate) pack_index: definitions::PackIndex,
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -47,6 +49,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             TextDocumentSyncKind::FULL,
         )),
         hover_provider: Some(HoverProviderCapability::Simple(true)),
+        definition_provider: Some(OneOf::Left(true)),
         code_action_provider: Some(CodeActionProviderCapability::Simple(true)),
         execute_command_provider: Some(ExecuteCommandOptions {
             commands: vec![code_actions::CONFIRM_EDGE_CMD.to_string()],
@@ -69,14 +72,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
 
     let symbols = SymbolTable::build(&pack);
-    let node_locations = definitions::index_pack_locations(&root);
+    let pack_index = definitions::index_pack_locations(&root);
     let mut state = State {
         root,
         pack,
         symbols,
         predicates: PredicateTable::default_english(),
         buffers: HashMap::new(),
-        node_locations,
+        pack_index,
     };
 
     for msg in &connection.receiver {
@@ -136,66 +139,6 @@ pub(crate) fn load_packs(root: &Path) -> Pack {
     merged
 }
 
-fn handle_hover(state: &State, params: &HoverParams) -> Option<Hover> {
-    let uri = params
-        .text_document_position_params
-        .text_document
-        .uri
-        .as_str();
-    let pos = params.text_document_position_params.position;
-    let text = state.buffers.get(uri)?;
-    let offset = position_to_byte_offset(text, pos)?;
-
-    let span = state
-        .symbols
-        .find_spans(text)
-        .into_iter()
-        .find(|s| offset >= s.start_byte && offset <= s.end_byte)?;
-
-    let mut md = String::new();
-    for id in &span.candidate_ids {
-        let Some(node) = state.pack.nodes.iter().find(|n| &n.id == id) else {
-            continue;
-        };
-        md.push_str(&format!("### {} (`{}`)\n", node.title, node.id));
-        if !node.summary.is_empty() {
-            md.push_str(&format!("{}\n\n", node.summary));
-        }
-        for edge in state.pack.edges.iter().filter(|e| &e.from == id) {
-            let target_title = state
-                .pack
-                .nodes
-                .iter()
-                .find(|n| n.id == edge.to)
-                .map(|n| n.title.as_str())
-                .unwrap_or(edge.to.as_str());
-            md.push_str(&format!("- **{:?}**: {}", edge.kind, target_title));
-            if let Some(note) = &edge.note {
-                md.push_str(&format!(" — {note}"));
-            }
-            if let Some(cite) = &edge.citation {
-                md.push_str(&format!(" (`@{}`", cite.source_id));
-                if let Some(p) = cite.page {
-                    md.push_str(&format!(" p.{p}"));
-                }
-                md.push(')');
-            }
-            md.push('\n');
-        }
-        md.push('\n');
-    }
-
-    Some(Hover {
-        contents: HoverContents::Markup(MarkupContent {
-            kind: MarkupKind::Markdown,
-            value: md.trim().to_string(),
-        }),
-        range: Some(Range {
-            start: byte_offset_to_position(text, span.start_byte),
-            end: byte_offset_to_position(text, span.end_byte),
-        }),
-    })
-}
 
 pub(crate) fn publish_hints(
     connection: &Connection,
@@ -258,7 +201,7 @@ pub(crate) fn publish_hints(
     Ok(())
 }
 
-fn position_to_byte_offset(text: &str, pos: Position) -> Option<usize> {
+pub(crate) fn position_to_byte_offset(text: &str, pos: Position) -> Option<usize> {
     let mut line_start = 0usize;
     for (idx, line) in text.split_inclusive('\n').enumerate() {
         if idx == pos.line as usize {
@@ -276,7 +219,7 @@ fn position_to_byte_offset(text: &str, pos: Position) -> Option<usize> {
     None
 }
 
-fn byte_offset_to_position(text: &str, target: usize) -> Position {
+pub(crate) fn byte_offset_to_position(text: &str, target: usize) -> Position {
     let mut line = 0u32;
     let mut col_utf16 = 0u32;
     for (byte_i, ch) in text.char_indices() {

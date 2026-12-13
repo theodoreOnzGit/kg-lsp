@@ -109,5 +109,11 @@ To check what is loaded, in the vim command line
 lua vim.cmd.edit(vim.lsp.log.get_filename())
 ```
 
+# Cargo watch workflow 
+
+```bash
+cargo watch -c -x "check --workspace" -s "cargo install --path crates/kg-lsp"
+```
+
 # License 
 AGPL-v3 or Later
