@@ -118,3 +118,19 @@
   - **Connector verb (Blue):** `Shift to common word` or `Remove connector cue`.
   - **Known node/alias (Green/Orange):** `Add connection`, `Remove alias`, `Deregister node (and its edges)`.
 - **Rationale:** Keeps the runtime footprint deterministic and lightweight (~10–30 MB RAM), preserves AGPLv3 commercial compatibility with clean original data provenance, and lets the user reclassify words in place with immediate hot-reload and semantic-token refresh.
+
+## ADR-15: Social-Feed Memory Capture UX & LSP-Style Graph Linking
+- **Timestamp:** 2026-12-14 08:15 SGT (UTC+08:00)
+- **Decision:** Provide an effortless, Instagram/Facebook-style upload and browsing experience in the Tauri frontend as the primary day-to-day way to capture memories, complementing Neovim (`kg-lsp`) for deep-prose authoring:
+  - **Flexible post types:** Support text-only posts (quotes, reflections, milestones), single-photo/carousel posts, and full photo albums, plus two-person comments on the same memory card and date-driven views (Life Events / "On This Day").
+  - **Per-post visibility toggle:** Each post carries a **Private** (encrypted local love map) vs. **Public** (GitHub-hosted wedding/couple site) flag, driving the ADR-11 two-tier split.
+  - **Zero-friction time, place & setting:** Never block posting on metadata forms. Auto-fill time and place from photo EXIF (or sensible defaults / rough dates like `"Mar 2025"`), offer optional one-tap pills for setting/people, and allow lazy enrichment later when revisiting the memory.
+  - **Composer layout & LSP-style linking (no dragging during capture):**
+    1. **Post text**
+    2. **Multimedia** (photos / album)
+    3. **Link to love map:** A **fuzzy search bar** paired with **at most 3 deterministic suggestions** underneath:
+       - **Search bar blank:** `kg-core` autofills up to 3 placement/link suggestions deterministically from the post text (`SymbolTable` / `PredicateTable` matches and EXIF proximity).
+       - **Typing in search bar:** The same 3 slots switch to live fuzzy search across existing node titles, aliases, and summaries (consistent with ADR-12).
+       - One tap attaches the link (`[[edges]]`) without exposing raw TOML.
+  - **Capture vs. Curate separation:** Nodes are **not** manually dragged onto the map while creating a post; visual node dragging and spatial rearrangement belong strictly to **retrospective curation** in the Map/Graph view.
+- **Rationale:** Combines Facebook/Instagram-level capture ease for non-technical partners with `kg-core`'s deterministic LSP-style suggestions, ensuring rich time/place/graph structure accumulates naturally without slowing down memory creation.
