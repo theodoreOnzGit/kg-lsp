@@ -134,3 +134,12 @@
        - One tap attaches the link (`[[edges]]`) without exposing raw TOML.
   - **Capture vs. Curate separation:** Nodes are **not** manually dragged onto the map while creating a post; visual node dragging and spatial rearrangement belong strictly to **retrospective curation** in the Map/Graph view.
 - **Rationale:** Combines Facebook/Instagram-level capture ease for non-technical partners with `kg-core`'s deterministic LSP-style suggestions, ensuring rich time/place/graph structure accumulates naturally without slowing down memory creation.
+
+## ADR-16: Four-Stage Prose-to-Graph Pipeline (Stateless Prose → Paragraph Mini-Graph → Local Prose Graph → Global Merge)
+- **Timestamp:** 2026-12-15 08:20 SGT (UTC+08:00)
+- **Decision:** Avoid brittle sub-sentence byte-offset sidecars on live text. Instead, structure prose-to-knowledge-graph construction as an explicit four-stage pipeline (analogous to Git's working tree → staging → local commit → merge):
+  1. **Live Prose (Stateless Draft):** While drafting or editing, `kg-lsp` computes syntax highlighting, hover, and hints purely on the fly from `packs/*.toml` and the current buffer. Rewriting or restructuring sentences never breaks stored anchors.
+  2. **Paragraph Mini-Graph (Explicit Checkpoint):** When a paragraph is ready, processing it deterministically proposes a small, self-contained **mini-graph** representing that paragraph's ideas, entities, and Tension–Release edges (including statement-level ideas so higher-order links like `Idea A ──then──> Idea B` can be expressed using stable IDs).
+  3. **Local Prose Graph (Document-Level Merge):** Paragraph mini-graphs are merged locally into a **prose/document-level graph**, connecting ideas across paragraphs within that note, essay, or story while keeping drafts, hypotheticals, and context-local references (e.g., `"that"`, `"this"`) isolated from the global graph.
+  4. **Explicit Global Merge:** Only upon explicit user review/approval does the vetted local prose graph (or selected nodes/edges) merge into the bigger **Global Love Map / `packs/*.toml`**, anchored by stable IDs and optional source citations.
+- **Rationale:** Natural prose does not map cleanly to rigid code ASTs; keeping live editing stateless prevents text-drift breakage, while staging through Paragraph Mini-Graphs and a Local Prose Graph preserves multi-level Tension–Release structure without polluting the global knowledge graph.
