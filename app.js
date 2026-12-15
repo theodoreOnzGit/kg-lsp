@@ -26,12 +26,22 @@ mediaInputEl.addEventListener('change', () => {
   mediaCountEl.textContent = count === 0 ? 'No photos selected' : `${count} photo(s) selected`;
 });
 
+const DEMO_NODES = [
+  { node_id: 'love:kovan', title: 'Kovan', summary: 'First dinner spot', reason: 'Demo match' },
+  { node_id: 'love:touch', title: 'TOUCH Marriage Prep', summary: 'Marriage preparation course', reason: 'Demo match' },
+  { node_id: 'love:nov2024', title: 'Nov 2024', summary: 'When we first met', reason: 'Demo match' },
+];
+
 async function refreshSuggestions() {
   const postText = postTextEl.value;
-  const query = linkSearchEl.value;
+  const query = linkSearchEl.value.trim().toLowerCase();
   const hits = invoke
     ? await invoke('suggest_links', { postText, query })
-    : [];
+    : DEMO_NODES.filter((n) =>
+        !query
+          ? postText.toLowerCase().includes(n.title.toLowerCase()) || postText.trim() === ''
+          : n.title.toLowerCase().includes(query) || n.summary.toLowerCase().includes(query)
+      );
 
   suggestionsEl.innerHTML = '';
   for (const hit of hits.slice(0, 3)) {
