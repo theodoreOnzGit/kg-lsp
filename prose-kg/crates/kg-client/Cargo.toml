@@ -1,0 +1,10 @@
+[package]
+name = "kg-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+kg-core.workspace = true
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true

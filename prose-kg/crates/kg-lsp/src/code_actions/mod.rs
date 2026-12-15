@@ -163,7 +163,30 @@ pub fn handle_code_action(state: &State, params: &CodeActionParams) -> Vec<CodeA
     // Case 2: Unknown word (Normal) or highlighted phrase (Visual, including mixed known+unknown)
     if let Some(phrase) = target_phrase(state, params) {
         if is_visual || !kg_core::common_words::is_common_word(&phrase) {
-            // existing 1. Map to existing word + 2. Map to new word actions
+            if !node_choices.is_empty() {
+                let alias_payload = serde_json::json!({
+                    "alias": phrase,
+                    "nodes": node_choices,
+                    "doc_uri": doc_uri,
+                });
+                actions.push(make_action(
+                    format!("1. Map \"{phrase}\" to existing word (add alias)..."),
+                    ADD_ALIAS_PROMPT_CMD,
+                    alias_payload,
+                    None,
+                ));
+            }
+
+            let node_payload = serde_json::json!({
+                "word": phrase,
+                "doc_uri": doc_uri,
+            });
+            actions.push(make_action(
+                format!("2. Map \"{phrase}\" to new word (add node)"),
+                ADD_NODE_PROMPT_CMD,
+                node_payload,
+                None,
+            ));
         }
     }
 
@@ -175,6 +198,7 @@ pub fn handle_code_action(state: &State, params: &CodeActionParams) -> Vec<CodeA
                 "from_id": node_id,
                 "from_title": node_title,
                 "nodes": node_choices,
+                "kinds": edge_kind_options(),
                 "doc_uri": doc_uri,
             });
             actions.push(make_action(title, ADD_CONNECTION_PROMPT_CMD, payload, None));
@@ -579,4 +603,117 @@ fn remove_node_in_packs(root: &Path, node_id: &str) -> Result<(), Box<dyn std::e
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::path::PathBuf;
+
+    use kg_core::matcher::{PredicateTable, SymbolTable};
+    use kg_core::model::{Node, Pack};
+    use lsp_types::{
+        CodeActionContext, CodeActionOrCommand, CodeActionParams, Position, Range,
+        TextDocumentIdentifier,
+    };
+
+    use super::*;
+
+    fn test_state(doc_uri: &str, text: &str) -> State {
+        let pack = Pack {
+            id: "test".to_string(),
+            scope: None,
+            nodes: vec![Node {
+                id: "personal:msre".to_string(),
+                title: "MSRE".to_string(),
+                aliases: vec!["MSRE".to_string()],
+                summary: "Experimental reactor".to_string(),
+            }],
+            edges: Vec::new(),
+        };
+        let symbols = SymbolTable::build(&pack);
+        let mut buffers = HashMap::new();
+        buffers.insert(doc_uri.to_string(), text.to_string());
+        State {
+            root: PathBuf::from("."),
+            pack,
+            symbols,
+            predicates: PredicateTable::default_english(),
+            buffers,
+            pack_index: crate::definitions::PackIndex {
+                nodes: HashMap::new(),
+                edges: HashMap::new(),
+            },
+        }
+    }
+
+    fn code_action_params(doc_uri: &str, range: Range) -> CodeActionParams {
+        CodeActionParams {
+            text_document: TextDocumentIdentifier {
+                uri: doc_uri.parse().unwrap(),
+            },
+            range,
+            context: CodeActionContext::default(),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        }
+    }
+
+    #[test]
+    fn normal_mode_unknown_word_offers_alias_and_node_actions() {
+        let uri = "file:///tmp/love_note.md";
+        let state = test_state(uri, "MSRE uses thorium.");
+        let params = code_action_params(uri, Range::new(Position::new(0, 10), Position::new(0, 10)));
+
+        let actions = handle_code_action(&state, &params);
+        let cmds: Vec<&str> = actions
+            .iter()
+            .filter_map(|a| match a {
+                CodeActionOrCommand::CodeAction(ca) => ca.command.as_ref().map(|c| c.command.as_str()),
+                _ => None,
+            })
+            .collect();
+
+        assert_eq!(cmds, vec![ADD_ALIAS_PROMPT_CMD, ADD_NODE_PROMPT_CMD]);
+    }
+
+    #[test]
+    fn normal_mode_common_word_skips_mapping_actions() {
+        let uri = "file:///tmp/love_note.md";
+        let state = test_state(uri, "because of rain");
+        let params = code_action_params(uri, Range::new(Position::new(0, 2), Position::new(0, 2)));
+
+        let actions = handle_code_action(&state, &params);
+        assert!(actions.is_empty());
+    }
+
+    #[test]
+    fn visual_selection_with_known_node_includes_edge_kinds() {
+        let uri = "file:///tmp/love_note.md";
+        let state = test_state(uri, "MSRE uses thorium.");
+        let params = code_action_params(uri, Range::new(Position::new(0, 0), Position::new(0, 17)));
+
+        let actions = handle_code_action(&state, &params);
+        let conn_action = actions
+            .iter()
+            .find_map(|a| match a {
+                CodeActionOrCommand::CodeAction(ca) => ca
+                    .command
+                    .as_ref()
+                    .filter(|c| c.command == ADD_CONNECTION_PROMPT_CMD),
+                _ => None,
+            })
+            .expect("expected Add connection action on mixed visual selection");
+
+        let payload = conn_action
+            .arguments
+            .as_ref()
+            .and_then(|args| args.first())
+            .expect("expected command payload");
+        let kinds = payload
+            .get("kinds")
+            .and_then(|v| v.as_array())
+            .expect("expected non-empty kinds array in Case 3 payload");
+        assert!(!kinds.is_empty());
+    }
 }

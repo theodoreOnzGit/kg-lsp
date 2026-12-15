@@ -198,6 +198,15 @@ name = "kg-cli"
 version = "0.1.0"
 
 [[package]]
+name = "kg-client"
+version = "0.1.0"
+dependencies = [
+ "kg-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "kg-core"
 version = "0.1.0"
 dependencies = [

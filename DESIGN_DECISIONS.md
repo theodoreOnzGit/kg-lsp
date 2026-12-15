@@ -143,3 +143,15 @@
   3. **Local Prose Graph (Document-Level Merge):** Paragraph mini-graphs are merged locally into a **prose/document-level graph**, connecting ideas across paragraphs within that note, essay, or story while keeping drafts, hypotheticals, and context-local references (e.g., `"that"`, `"this"`) isolated from the global graph.
   4. **Explicit Global Merge:** Only upon explicit user review/approval does the vetted local prose graph (or selected nodes/edges) merge into the bigger **Global Love Map / `packs/*.toml`**, anchored by stable IDs and optional source citations.
 - **Rationale:** Natural prose does not map cleanly to rigid code ASTs; keeping live editing stateless prevents text-drift breakage, while staging through Paragraph Mini-Graphs and a Local Prose Graph preserves multi-level Tension–Release structure without polluting the global knowledge graph.
+
+## ADR-17: Three-Thread Hexagonal Client–Server Architecture (Tauri-First, Swappable `egui` / Web / Android)
+- **Timestamp:** 2026-12-15 18:17 SGT (UTC+08:00)
+- **Decision:** Structure the application around a strict hexagonal architecture with three dedicated threads separating the LSP backend from the frontend client:
+  - **Backend (1 thread):** The `kg-lsp` / `kg-core` server runs on its own dedicated thread.
+  - **Frontend Client (2 threads):**
+    1. **Data / Client Worker Thread:** Handles data management, processing, and calling the LSP server.
+    2. **UI Thread:** Dedicated exclusively to rendering and user interaction.
+  - **Implementation Stack:** Pure Rust across core, backend, and frontend logic, with minimal JavaScript glue only where required for web-native / WebView interop.
+  - **Swappable Frontends (Tauri first):** Keep the UI layer behind a thin adapter so the frontend can be swapped between **Tauri** and **`egui`**, prioritizing **Tauri** first.
+  - **Android Packaging:** Wrap the Rust core/app with a thin **Kotlin** wrapper to produce an Android APK.
+- **Rationale:** Isolating UI rendering from data processing and LSP calls keeps the interface responsive on low-RAM devices, preserves pure-Rust portability across desktop, web, and Android, and avoids coupling domain logic to a single GUI framework.
