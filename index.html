@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Love Map</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>Love Map</h1>
+      <span class="subtitle">Deterministic · Local-first</span>
+    </header>
+
+    <main class="container">
+      <section class="card composer" aria-label="Capture memory">
+        <div class="composer-header">
+          <h2>New Memory</h2>
+          <label class="visibility-toggle">
+            <input type="checkbox" id="visibility-public" />
+            <span id="visibility-label">Private (Encrypted)</span>
+          </label>
+        </div>
+
+        <!-- 1. Post text -->
+        <textarea
+          id="post-text"
+          rows="3"
+          placeholder="What happened? (e.g., Dinner at Kovan after TOUCH...)"
+        ></textarea>
+
+        <!-- 2. Multimedia -->
+        <div class="media-row">
+          <label class="file-btn">
+            + Add Photos / Album
+            <input type="file" id="media-input" accept="image/*" multiple hidden />
+          </label>
+          <span id="media-count" class="muted">No photos selected</span>
+        </div>
+
+        <!-- 3. Link to love map (fuzzy search + max 3 deterministic suggestions) -->
+        <div class="link-box">
+          <input
+            type="search"
+            id="link-search"
+            placeholder="Link to love map (blank = autofill up to 3 suggestions)..."
+          />
+          <div id="suggestions" class="suggestions" aria-label="Link suggestions"></div>
+          <div id="attached-links" class="attached-links"></div>
+        </div>
+
+        <div class="composer-actions">
+          <button id="post-btn" class="primary-btn" type="button">Save Memory</button>
+        </div>
+      </section>
+
+      <section class="feed" id="feed" aria-label="Memory feed"></section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
