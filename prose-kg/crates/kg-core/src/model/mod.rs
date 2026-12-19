@@ -2,10 +2,37 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use serde::{Deserialize, Serialize};
 
+/// Platform-agnostic address of a picture asset (pure data inside `kg-core`).
+/// Resolvers that convert a `PictureAddress` into raw bytes live outside the hexagon
+/// (e.g., `kg-client`, Tauri, Web JS/IndexedDB, or Android Kotlin).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub(crate) struct Picture {
-    /// Path, URI, or identifier of the picture asset.
-    pub(crate) path: String,
+#[serde(rename_all = "snake_case")]
+pub enum PictureAddress {
+    /// Local filesystem path (Desktop / Tauri).
+    LocalFile { path: String },
+    /// Browser IndexedDB key (Web private tier).
+    IndexedDb { key: String },
+    /// Public URL (GitHub Pages / static wedding site).
+    RemoteUrl { url: String },
+    /// Android ContentResolver URI (Kotlin wrapper).
+    ContentUri { uri: String },
+}
+
+impl PictureAddress {
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::LocalFile { path } => path.as_str(),
+            Self::IndexedDb { key } => key.as_str(),
+            Self::RemoteUrl { url } => url.as_str(),
+            Self::ContentUri { uri } => uri.as_str(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct PictureMetadata {
+    /// Where the picture asset lives.
+    pub(crate) address: PictureAddress,
     /// Optional caption or description.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) caption: Option<String>,
@@ -17,6 +44,14 @@ pub(crate) struct Picture {
     pub(crate) location: Option<String>,
 }
 
+/// Full in-memory picture (metadata + raw bytes), kept separate from `Node`
+/// so image blobs do not bloat the graph's memory budget.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Picture {
+    pub(crate) metadata: PictureMetadata,
+    pub(crate) blob: Vec<u8>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Node {
     pub id: String,
@@ -26,7 +61,7 @@ pub struct Node {
     #[serde(default)]
     pub summary: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    picture: Option<Picture>,
+    picture: Option<PictureMetadata>,
 }
 
 impl Node {
@@ -45,8 +80,12 @@ impl Node {
     }
 
     pub fn set_picture(&mut self, path: String) {
-        self.picture = Some(Picture {
-            path,
+        self.set_picture_address(PictureAddress::LocalFile { path });
+    }
+
+    pub fn set_picture_address(&mut self, address: PictureAddress) {
+        self.picture = Some(PictureMetadata {
+            address,
             caption: None,
             taken_at: None,
             location: None,
@@ -57,8 +96,12 @@ impl Node {
         self.picture = None;
     }
 
+    pub fn picture_address(&self) -> Option<&PictureAddress> {
+        self.picture.as_ref().map(|p| &p.address)
+    }
+
     pub fn picture_path(&self) -> Option<&str> {
-        self.picture.as_ref().map(|p| p.path.as_str())
+        self.picture.as_ref().map(|p| p.address.as_str())
     }
 
     pub fn picture_caption(&self) -> Option<&str> {
