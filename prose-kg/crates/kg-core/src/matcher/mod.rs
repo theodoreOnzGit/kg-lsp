@@ -281,18 +281,18 @@ mod tests {
             id: "test".to_string(),
             scope: None,
             nodes: vec![
-                Node {
-                    id: "chem:flibe".to_string(),
-                    title: "FLiBe".to_string(),
-                    aliases: vec!["salt".to_string()],
-                    summary: String::new(),
-                },
-                Node {
-                    id: "culinary:nacl".to_string(),
-                    title: "Table Salt".to_string(),
-                    aliases: vec!["salt".to_string()],
-                    summary: String::new(),
-                },
+                Node::new(
+                    "chem:flibe".to_string(),
+                    "FLiBe".to_string(),
+                    vec!["salt".to_string()],
+                    String::new(),
+                ),
+                Node::new(
+                    "culinary:nacl".to_string(),
+                    "Table Salt".to_string(),
+                    vec!["salt".to_string()],
+                    String::new(),
+                ),
             ],
             edges: Vec::new(),
         };

@@ -623,12 +623,12 @@ mod tests {
         let pack = Pack {
             id: "test".to_string(),
             scope: None,
-            nodes: vec![Node {
-                id: "personal:msre".to_string(),
-                title: "MSRE".to_string(),
-                aliases: vec!["MSRE".to_string()],
-                summary: "Experimental reactor".to_string(),
-            }],
+            nodes: vec![Node::new(
+                "personal:msre".to_string(),
+                "MSRE".to_string(),
+                vec!["MSRE".to_string()],
+                "Experimental reactor".to_string(),
+            )],
             edges: Vec::new(),
         };
         let symbols = SymbolTable::build(&pack);

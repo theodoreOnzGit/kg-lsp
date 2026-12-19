@@ -204,12 +204,12 @@ mod tests {
         let pack = Pack {
             id: "test".to_string(),
             scope: None,
-            nodes: vec![Node {
-                id: "love:kovan".to_string(),
-                title: "Kovan".to_string(),
-                aliases: vec![],
-                summary: "First dinner".to_string(),
-            }],
+            nodes: vec![Node::new(
+                "love:kovan".to_string(),
+                "Kovan".to_string(),
+                vec![],
+                "First dinner".to_string(),
+            )],
             edges: Vec::new(),
         };
 

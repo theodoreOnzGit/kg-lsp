@@ -110,30 +110,30 @@ mod tests {
             id: "test".to_string(),
             scope: None,
             nodes: vec![
-                Node {
-                    id: "love:kovan".to_string(),
-                    title: "Kovan".to_string(),
-                    aliases: vec!["Kovan MRT".to_string()],
-                    summary: "First dinner spot".to_string(),
-                },
-                Node {
-                    id: "love:touch".to_string(),
-                    title: "TOUCH Marriage Prep".to_string(),
-                    aliases: vec!["TOUCH".to_string()],
-                    summary: "Marriage preparation course".to_string(),
-                },
-                Node {
-                    id: "love:nov2024".to_string(),
-                    title: "Nov 2024".to_string(),
-                    aliases: vec![],
-                    summary: "When we first met".to_string(),
-                },
-                Node {
-                    id: "love:coffee".to_string(),
-                    title: "Kopi".to_string(),
-                    aliases: vec!["coffee".to_string()],
-                    summary: "Weekend kopi dates".to_string(),
-                },
+                Node::new(
+                    "love:kovan".to_string(),
+                    "Kovan".to_string(),
+                    vec!["Kovan MRT".to_string()],
+                    "First dinner spot".to_string(),
+                ),
+                Node::new(
+                    "love:touch".to_string(),
+                    "TOUCH Marriage Prep".to_string(),
+                    vec!["TOUCH".to_string()],
+                    "Marriage preparation course".to_string(),
+                ),
+                Node::new(
+                    "love:nov2024".to_string(),
+                    "Nov 2024".to_string(),
+                    vec![],
+                    "When we first met".to_string(),
+                ),
+                Node::new(
+                    "love:coffee".to_string(),
+                    "Kopi".to_string(),
+                    vec!["coffee".to_string()],
+                    "Weekend kopi dates".to_string(),
+                ),
             ],
             edges: Vec::new(),
         }

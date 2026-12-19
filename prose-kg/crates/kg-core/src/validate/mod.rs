@@ -159,12 +159,7 @@ mod tests {
     use crate::model::{Edge, Node};
 
     fn node(id: &str) -> Node {
-        Node {
-            id: id.to_string(),
-            title: id.to_string(),
-            aliases: Vec::new(),
-            summary: String::new(),
-        }
+        Node::new(id.to_string(), id.to_string(), Vec::new(), String::new())
     }
 
     fn edge(from: &str, to: &str, kind: EdgeKind) -> Edge {
